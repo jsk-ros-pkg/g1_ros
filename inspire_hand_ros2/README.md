@@ -70,6 +70,9 @@ ros2 action send_goal "$hand/set_force" inspire_hand_interfaces/action/SetForce 
 ros2 topic echo "$hand/index/wrench" --qos-reliability best_effort
 ```
 
+To restore the default thresholds, use
+`thresholds: [4.903325, 4.903325, 4.903325, 4.903325, 4.903325, 2.53992235]`.
+
 Each successful serial sampling cycle publishes six `geometry_msgs/msg/WrenchStamped`
 samples with the same timestamp on `$hand/{pinky,ring,middle,index,thumb,thumb_rotation}/wrench`.
 Each finger has a fixed pad frame on the contact side of its distal mesh
@@ -80,11 +83,15 @@ by convention; it is not a measured direction
 or torque. All other components are zero, not independently measured. No stale
 wrenches are published while disconnected or waiting for calibration.
 
-The [RH56 manual](https://en.inspire-robots.com/wp-content/uploads/2023/11/INSPIRE-ROBOTS-THE-DEXTEROUS-HAND-RH56-SERIES-USER-MANUAL.pdf)
-describes these values as fingertip gripping forces. They are **estimates**, not
-calibrated contact forces or guaranteed maximum loads. Contact location and closing
-speed matter; actual force can overshoot the threshold. See [Tan et al., RH56DFX
-force characterization](https://arxiv.org/abs/2603.08988).
+The [RH56 manual](https://en.inspire-robots.com/wp-content/uploads/2026/09/INSPIRE-ROBOTS-THE-DEXTEROUS-HAND-RH56-SERIES-USER-MANUAL.pdf)
+suggests that both the force thresholds and the published force readings are
+intended to represent force at the fingertip. It also notes that gripping force
+depends on where the finger makes contact.
+The experiments by [Tan et al.](https://arxiv.org/abs/2603.08988) suggest treating
+the published wrench values as approximate force readings rather than calibrated
+contact forces. They also report that force can overshoot the configured
+threshold at higher closing speeds, so the threshold should not be treated as a
+guaranteed upper limit.
 
 ## Hand maintenance
 
