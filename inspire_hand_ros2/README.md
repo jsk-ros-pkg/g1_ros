@@ -15,11 +15,14 @@ source install/setup.bash
 
 ## Run one hand
 
-Stop any process using the port, give the launch user read/write access, then run:
+Stop any process using the serial port and make sure the user running the launch
+command has read/write access to that port. Then run:
 
 ```bash
 ros2 launch inspire_hand_driver rh56dfx.launch.py device:=/dev/ttyUSB0 side:=right
 ```
+
+For a fixed device name instead of `/dev/ttyUSB0`, see [USB device naming](#usb-device-naming).
 
 Add `use_rviz:=true` to view the selected hand and its measured motion in RViz.
 The standalone model comes from [inspire_hand_description](inspire_hand_description/NOTICE.md).
@@ -114,6 +117,22 @@ ros2 action send_goal "$hand/calibrate" inspire_hand_interfaces/action/HandMaint
 ```
 
 Wait for the action to report success before retrying the motion.
+
+## USB device naming
+
+Run this on the host with the adapter attached and the ROS 2 environment sourced:
+
+```bash
+udevadm info --name=/dev/ttyUSB0 --attribute-walk
+ros2 run inspire_hand_driver setup_inspire_udev 1-2.2.3 inspire_hand 1a86 7523
+```
+
+Copy `KERNELS`, `ATTRS{idVendor}`, and `ATTRS{idProduct}` from the same USB
+adapter parent block. The example uses a CH340 adapter and creates
+`/dev/inspire_hand`; pass it as `device:=/dev/inspire_hand` at launch.
+The name follows the USB port and hub path. Rerun the script if that path or
+the adapter's USB IDs change. The rule sets the matching serial device to
+`0666`, allowing any local user to read and write it.
 
 ## Serial settings
 

@@ -38,6 +38,19 @@ ros2 control set_controller_state upper_body_controller active
 
 To enable ROS 2 control of the Inspire RH56DFX hands, launch the G1 nodes with `hand_type:=inspire_dfq`.
 
+On the host connected to the adapters, [find their USB `KERNELS` values](inspire_hand_ros2/README.md#usb-device-naming)
+and run this from the `g1_ros` checkout, with the right-hand path first:
+
+```shell
+./etc/udev/setup_g1_udev_for_unique_device_names.sh 1-2.2.3 1-2.2.4
+```
+
+This configures `/dev/inspire_right` and `/dev/inspire_left`. It updates the same
+rules file as the legacy DDS bridge setup script.
+The two-argument form assumes CH340 adapters (`1a86:7523`). For other adapters,
+append the USB IDs in this order: right `idVendor`, right `idProduct`,
+left `idVendor`, left `idProduct`.
+
 ```shell
 ros2 launch g1_bringup g1_bringup.launch.py network_interface:=eth0 hand_type:=inspire_dfq
 ```
@@ -68,7 +81,9 @@ cd ~/dfx_inspire_service/build
 sudo ./inspire_g1 -k -u
 ```
 
-`-u` selects `/dev/inspire_left` and `/dev/inspire_right`. `-k` skips any hand whose port cannot be opened. See the [bridge setup instructions](https://github.com/pazeshun/dfx_inspire_service/tree/pazeshun-devel) for the build and device naming rules.
+`-u` selects `/dev/inspire_left` and `/dev/inspire_right`, configured above.
+`-k` skips any hand whose port cannot be opened. See the
+[bridge setup instructions](https://github.com/pazeshun/dfx_inspire_service/tree/pazeshun-devel) for the build.
 
 Then add `inspire_transport:=dds` to the hand bringup command above.
 

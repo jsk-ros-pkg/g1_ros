@@ -10,4 +10,7 @@ pluginlib_export_plugin_description_file(hardware_interface plugins.xml)
 install(PROGRAMS scripts/configure_rh56dfx.py
   DESTINATION lib/${PROJECT_NAME}
   RENAME configure_rh56dfx)
+install(PROGRAMS scripts/setup_inspire_udev.sh
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME setup_inspire_udev)
 ament_auto_package(INSTALL_TO_SHARE config launch urdf)
