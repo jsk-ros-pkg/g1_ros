@@ -10,7 +10,7 @@ Then build the packages.
 source /opt/ros/<ROS DISTRO>/setup.bash
 mkdir -p <colcon workspace>/src
 cd <colcon workspace>/src
-wget https://raw.githubusercontent.com/mqcmd196/g1_ros/refs/heads/master/jazzy.repos.yaml -O- | vcs import
+wget https://raw.githubusercontent.com/jsk-ros-pkg/g1_ros/refs/heads/master/jazzy.repos.yaml -O- | vcs import
 sudo apt update && rosdep update && rosdep install -iqry --from-paths .
 cd ..
 colcon build --symlink-install --packages-up-to g1_bringup
@@ -58,6 +58,45 @@ To run hand motion demo
 
 ```shell
 ros2 run g1_bringup inspire_dfx_hand_open_close_demo --ros-args -p hand:=both
+```
+
+## Motor temperatures
+
+Hardware bringup publishes G1 motor temperatures at 1 Hz as `sensor_msgs/msg/Temperature`
+(degrees Celsius), including while SONIC controls the robot. Per-joint topics are
+`/motor_temperatures/<joint_name>/casing` and `/motor_temperatures/<joint_name>/winding`.
+The readings use the joint's child TF frame and are stamped on receipt of `rt/lowstate`.
+Publication stops when no new state arrives; Inspire hand motors are not included.
+
+```shell
+ros2 topic echo /motor_temperatures/left_knee_joint/winding
+```
+
+Both RViz configurations include **Winding Temperature** and **Casing Temperature**,
+disabled by default. Enable either display to show motor temperatures as colored points
+at their TF positions.
+
+## Audio playback and TTS
+
+```shell
+# Speak English using Unitree TTS (volume: 0.0–1.0).
+ros2 topic pub --once /robotsound sound_play_msgs/msg/SoundRequest "{sound: -3, command: 1, volume: 1.0, arg: 'Hello from G1'}"
+
+# Play a WAV/OGG/MP3 file on the driver host.
+ros2 topic pub --once /robotsound sound_play_msgs/msg/SoundRequest "{sound: -2, command: 1, volume: 1.0, arg: '/absolute/path/audio.wav'}"
+
+# Send a 16000 Hz mono 16-bit PCM WAV from another computer.
+ros2 run g1_hardware play_audio.py audio.wav
+```
+
+## Microphone
+
+USB microphone capture is a temporary workaround for [unitreerobotics/unitree_sdk2_python#143](https://github.com/unitreerobotics/unitree_sdk2_python/issues/143), where the Unitree SDK's built-in microphone stream on G1 PC2 returns only zeros. The launch file below captures the USB microphone directly via ALSA; `ros-usb-microphone.service` runs it in a separate container with ALSA access. Once that issue is fixed and the built-in microphone receiver delivers real audio, this USB capture and service will no longer be needed.
+
+```shell
+ros2 launch g1_hardware usb_microphone.launch.py
+# Pick the device explicitly (see `arecord -L`)
+ros2 launch g1_hardware usb_microphone.launch.py device:=plughw:CARD=<card name>,DEV=0
 ```
 
 ## gear_sonic (SONIC) locomotion
@@ -125,7 +164,10 @@ The `etc/` directory mirrors the layout under `/etc` on the robot. `etc/systemd/
 |---|---|---|
 | `inspire-g1.service` | Inspire RH56DFX hand service (`inspire_g1`) | disabled (pulled in by the bringup) |
 | `gear-sonic.service` | SONIC deploy stack (`gear_sonic_deploy/deploy.sh`) | disabled (pulled in by the bringup) |
-| `ros2-g1-gear-sonic-bringup.service` | `g1_bringup` in the `ghcr.io/mqcmd196/g1_ros` container via `rocker` | manual |
+| `pico-manager.service` | Official PICO manager with optical-hand export | manual / pulled in by PICO teleop |
+| `pico-hand-track-teleop.service` | Starts the manager, ROS bringup and hand adapter via rocker | manual |
+| `ros2-g1-gear-sonic-bringup.service` | `g1_bringup` in the `ghcr.io/jsk-ros-pkg/g1_ros:latest` container via `rocker` | manual |
+| `ros-usb-microphone.service` | `g1_hardware/usb_microphone.launch.py` (USB mic → `/microphone/audio`) in a separate container with ALSA access | disabled (pulled in by the bringup) |
 
 `etc/sysctl/` holds kernel tuning the DDS middleware needs:
 
@@ -151,22 +193,56 @@ ansible-playbook -i <robot-host>, -u unitree --become \
     etc/install.yml
 ```
 
-No unit autostarts at boot. `ros2-g1-gear-sonic-bringup.service` pulls in `gear-sonic.service` and `inspire-g1.service` via `Requires=`, so starting the bringup starts all three.
+No unit autostarts at boot. `ros2-g1-gear-sonic-bringup.service` pulls in `gear-sonic.service` and `inspire-g1.service` via `Requires=`, and `ros-usb-microphone.service` via `Wants=`, so starting the bringup starts all four.
 
 ### Start / stop
 
 ```shell
-# Start SONIC + Inspire hand + the ROS bringup (pulled in via Requires=)
+# Start SONIC + Inspire hand + USB microphone + the ROS bringup
 sudo systemctl start ros2-g1-gear-sonic-bringup
 # Stop
 sudo systemctl stop ros2-g1-gear-sonic-bringup gear-sonic inspire-g1
 # Follow logs
 journalctl -u ros2-g1-gear-sonic-bringup -f
 journalctl -u gear-sonic -f
+journalctl -u ros-usb-microphone -f
 ```
 
 > [!NOTE]
-> `ros2-g1-gear-sonic-bringup.service` runs the `ghcr.io/mqcmd196/g1_ros` container image (built from `master`), not your local workspace. Rebuild/pull the image to pick up changes that are merged to `master`.
+> `ros2-g1-gear-sonic-bringup.service` runs the `ghcr.io/jsk-ros-pkg/g1_ros:latest` container image (built from `master`) by default, not your local workspace. After CI publishes an updated image from `master`, run `docker pull ghcr.io/jsk-ros-pkg/g1_ros:latest` before starting the service to pick up those changes.
+>
+> To test a branch in your fork, enable GitHub Actions and push the branch (or run CI manually). CI publishes ARM64 images to `ghcr.io/<owner>/g1_ros` (lowercase owner): `master` uses `latest`; other branches use the sanitized branch name and the full commit SHA. Same-repository PRs also publish branch and SHA tags.
+>
+> Run `docker pull ghcr.io/<owner>/g1_ros:<sha>`, replace the image in the installed service's `ExecStart`, and run `sudo systemctl daemon-reload`. New GHCR packages are private by default; make the package public to pull without logging in.
+
+### PICO hand teleoperation
+
+Apply the optical-hand export patch once (pending [upstream PR #292](https://github.com/NVlabs/GR00T-WholeBodyControl/pull/292)):
+
+With ROS bringup stopped and the robot supported, start the services below.
+Connect PICO and finish calibration; the manager activates its virtual environment
+and opens ports 5556/5560 before ROS bringup starts. ROS retains joint states and
+hand control while the official manager controls the body.
+
+```shell
+sudo systemctl start --no-block pico-hand-track-teleop.service
+journalctl -fu pico-manager.service
+# Enable hand following from a sourced ROS shell with ROS_DOMAIN_ID=164.
+ros2 service call /pico_hand_adapter/enable std_srvs/srv/SetBool '{data: true}'
+```
+
+G1 bringup activates both hand controllers; following starts disabled and requires
+both hands tracked and fresh hand joint states. Tracking timeout or manager restart
+requires enabling again. Keep `upper_body_controller` inactive.
+
+```shell
+ros2 service call /pico_hand_adapter/enable std_srvs/srv/SetBool '{data: false}'
+sudo systemctl stop pico-hand-track-teleop.service
+```
+
+This leaves the manager, ROS bringup and SONIC running. To end the session, support
+the robot and stop those services too. To return to ROS body control, stop the
+manager and restart ROS bringup.
 
 ## Contribution
 
