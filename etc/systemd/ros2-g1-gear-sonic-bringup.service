@@ -1,6 +1,11 @@
 [Unit]
 Description=Unitree G1 ROS 2 Gear Sonic Bringup
-Requires=docker.service gear-sonic.service inspire-g1.service
+Requires=docker.service gear-sonic.service
+# Use Wants= so ROS 2 bringup and Gear-Sonic can start even if Inspire fails.
+# If reliable G1 ROS 2 bringup is the sole priority and Inspire startup may
+# take longer in the future, prefer Requires= with After= so bringup starts
+# only after systemd reports successful activation of inspire-g1.service.
+Wants=inspire-g1.service
 # Optional (the mic may be unplugged): a failure here does not block bringup.
 Wants=ros-usb-microphone.service
 After=docker.service gear-sonic.service inspire-g1.service
