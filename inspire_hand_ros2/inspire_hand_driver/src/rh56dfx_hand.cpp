@@ -26,6 +26,8 @@ constexpr uint8_t kRead = 0x11, kWrite = 0x12;
 constexpr uint16_t kPosition = 0x060a, kTarget = 0x05ce, kClear = 0x03ec, kCalibrate = 0x03f1;
 constexpr uint16_t kForceSet = 0x05da, kForceAct = 0x062e;
 constexpr double kNewtonPerGramForce = 0.00980665;
+// The completion frame can arrive over 14 seconds after the calibration command.
+constexpr int kCalibrationTimeoutMs = 20000;
 constexpr std::array<const char*, 6> kChannels{"pinky", "ring",  "middle",
                                                "index", "thumb", "thumb_rotation"};
 constexpr size_t kThumbRotation = 5;
@@ -234,7 +236,7 @@ void RH56DFXHand::maintenance(Operation op)
   reply(kWrite, address, 1);
   // RH56 series manual, example 5: calibration finishes with a status frame.
   if (op == Operation::Calibrate) {
-    if (reply(kRead, 0x0002, 1, 10000, &stopping_)[7] != 0)
+    if (reply(kRead, 0x0002, 1, kCalibrationTimeoutMs, &stopping_)[7] != 0)
       throw std::runtime_error("Force sensor calibration failed");
     calibration_unconfirmed_ = false;
   }
