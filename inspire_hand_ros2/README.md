@@ -24,6 +24,10 @@ ros2 launch inspire_hand_driver rh56dfx.launch.py device:=/dev/ttyUSB0 side:=rig
 
 For a fixed device name instead of `/dev/ttyUSB0`, see [USB device naming](#usb-device-naming).
 
+If your hand uses a different baud rate or device ID, add launch arguments such as
+`baudrate:=57600 hand_id:=2` to match it. See [Serial settings](#serial-settings)
+for supported values and how to change the hand's settings.
+
 Add `use_rviz:=true` to view the selected hand and its measured motion in RViz.
 The standalone model comes from [inspire_hand_description](inspire_hand_description/NOTICE.md).
 TF topics are scoped to the hand namespace. Frame and joint names start with `L_` for a left hand and `R_` for a right hand.
@@ -44,6 +48,18 @@ ros2 action send_goal /inspire_hand/position_joint_trajectory_controller/follow_
 ros2 topic echo --once /inspire_hand/joint_states
 ```
 
+To move the hand with sliders instead, run the rqt plugin (install
+`ros-jazzy-rqt-joint-trajectory-controller` if needed):
+
+```bash
+ros2 run rqt_joint_trajectory_controller rqt_joint_trajectory_controller \
+  --ros-args -r robot_description:=/inspire_hand/robot_description
+```
+
+Replace `/inspire_hand` with your hand's namespace if you changed it. In rqt, select
+`/inspire_hand/controller_manager` (or the manager in your hand's namespace) and
+`position_joint_trajectory_controller`, then enable the sliders.
+
 The driver clears errors once on activation and starts from measured joint positions.
 When you stop `rh56dfx.launch.py` with Ctrl-C, the driver first commands all six axes
 open to help prevent the fingers from colliding as they close. After the hand
@@ -59,7 +75,7 @@ are not resumed. Set `exit_on_disconnect:=false` to keep the driver running
 instead. In that mode, stop any active trajectory
 and reactivate the hand hardware or relaunch after reconnecting USB.
 
-## Fingertip forces (direct serial only)
+## Fingertip forces
 
 Use the hand's `set_force` action to change the closing force thresholds without
 sending a trajectory. The six values are in newtons (0 to 9.80665 N), in order:
