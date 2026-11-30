@@ -25,7 +25,7 @@ Visualization Manager:
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /motor_temperatures/winding
-      Value: true
+      Value: false
     - Class: rviz_default_plugins/Temperature
       Name: Casing Temperature
       Decay Time: 2
