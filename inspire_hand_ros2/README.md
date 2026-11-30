@@ -74,7 +74,7 @@ ros2 topic echo "$hand/index/wrench" --qos-reliability best_effort
 ```
 
 To restore the default thresholds, use
-`thresholds: [4.903325, 4.903325, 4.903325, 4.903325, 4.903325, 2.53992235]`.
+`thresholds: [4.903, 4.903, 4.903, 4.903, 4.903, 2.540]`.
 
 Each successful serial sampling cycle publishes six `geometry_msgs/msg/WrenchStamped`
 samples with the same timestamp on `$hand/{pinky,ring,middle,index,thumb,thumb_rotation}/wrench`.
