@@ -241,6 +241,8 @@ journalctl -u ros-usb-microphone -f
 > To test a branch in your fork, enable GitHub Actions and push the branch (or run CI manually). CI publishes ARM64 images to `ghcr.io/<owner>/g1_ros` (lowercase owner): `master` uses `latest`; other branches use the sanitized branch name and the full commit SHA. Same-repository PRs also publish branch and SHA tags.
 >
 > Run `docker pull ghcr.io/<owner>/g1_ros:<sha>`, replace the image in the installed service's `ExecStart`, and run `sudo systemctl daemon-reload`. New GHCR packages are private by default; make the package public to pull without logging in.
+>
+> At startup, the bringup service passes only the Inspire USB serial ports that are available on the host. If a port was missing at startup, connect the adapter and restart the bringup service to make that port available in the container.
 
 ### PICO hand teleoperation
 
