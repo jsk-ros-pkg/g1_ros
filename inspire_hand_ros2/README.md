@@ -63,11 +63,10 @@ Replace `/inspire_hand` with your hand's namespace if you changed it. In rqt, se
 The driver clears errors once on activation and starts from measured joint positions.
 When you stop `rh56dfx.launch.py` with Ctrl-C, the driver first commands all six axes
 open to help prevent the fingers from colliding as they close. After the hand
-acknowledges the open command, the driver waits 0.8 s before sending the closing pose.
-If the open command fails or calibration has not finished, the driver skips closing. It does not wait for
-the closing motion to finish. SIGKILL and power loss cannot run this sequence.
-Keep fingers clear; opening can release a held object. To skip both movements,
-launch with `close_hand_on_deactivate:=false`.
+acknowledges the open command, the driver waits 0.8 s and sends the closing pose.
+It does not wait for the closing motion to finish. SIGKILL and power loss cannot
+run this sequence. To skip both movements, launch with
+`close_hand_on_deactivate:=false`.
 
 If the USB hand is missing or unplugged, the standalone launch restarts the
 controller manager after 3 s and loads fresh controllers. Previous trajectories
@@ -77,10 +76,7 @@ and reactivate the hand hardware or relaunch after reconnecting USB.
 
 ## Fingertip forces
 
-Use the hand's `set_force` action to change the closing force thresholds without
-sending a trajectory. The six values are in newtons (0 to 9.80665 N), in order:
-pinky, ring, middle, index, thumb bend, thumb rotation. A successful result means
-the hand acknowledged the write, not that it reached the specified force.
+Set the closing force thresholds and read the index finger's estimated fingertip force:
 
 ```bash
 hand=/inspire_hand
@@ -89,9 +85,15 @@ ros2 action send_goal "$hand/set_force" inspire_hand_interfaces/action/SetForce 
 ros2 topic echo "$hand/index/wrench" --qos-reliability best_effort
 ```
 
-To restore the default thresholds, use
+**Closing force thresholds.** Use the `set_force` action to change the thresholds.
+The six values are in newtons (0 to 9.80665 N), in order: pinky, ring, middle,
+index, thumb bend, thumb rotation. A successful
+result means the hand acknowledged the write, not that it reached the specified
+force. To restore the default thresholds, use
 `thresholds: [4.903, 4.903, 4.903, 4.903, 4.903, 2.540]`.
 
+**Fingertip force estimates.** These estimates are based on readings from the
+hand's actuator-side force sensors, not direct measurements at the fingertips.
 Each successful serial sampling cycle publishes six `geometry_msgs/msg/WrenchStamped`
 samples with the same timestamp on `$hand/{pinky,ring,middle,index,thumb,thumb_rotation}/wrench`.
 Each finger has a fixed pad frame on the contact side of its distal mesh
@@ -103,7 +105,7 @@ or torque. All other components are zero, not independently measured. No stale
 wrenches are published while disconnected or waiting for calibration.
 
 The [RH56 manual](https://en.inspire-robots.com/wp-content/uploads/2026/09/INSPIRE-ROBOTS-THE-DEXTEROUS-HAND-RH56-SERIES-USER-MANUAL.pdf)
-suggests that both the force thresholds and the published force readings are
+suggests that both the force thresholds and the published force estimates are
 intended to represent force at the fingertip. It also notes that gripping force
 depends on where the finger makes contact.
 The experiments by [Tan et al.](https://arxiv.org/abs/2603.08988) suggest treating

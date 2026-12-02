@@ -36,26 +36,29 @@ ros2 control set_controller_state upper_body_controller active
 
 ### Inspire RH56DFX hands
 
-To enable ROS 2 control of the Inspire RH56DFX hands, launch the G1 nodes with `hand_type:=inspire_dfq`.
+The G1 bringup above can also control Inspire RH56DFX hands once their USB device names are configured.
 
-On the host connected to the adapters, [find their USB `KERNELS` values](inspire_hand_ros2/README.md#usb-device-naming)
+#### Preparation
+
+On the host connected to the hands' USB serial adapters, [find the adapters' `KERNELS` values](inspire_hand_ros2/README.md#usb-device-naming)
 and run this from the `g1_ros` checkout, with the right-hand path first:
 
 ```shell
 ./etc/udev/setup_g1_udev_for_unique_device_names.sh 1-2.2.3 1-2.2.4
 ```
 
-This configures `/dev/inspire_right` and `/dev/inspire_left`. It updates the same
-rules file as the legacy DDS bridge setup script.
+This configures `/dev/inspire_right` and `/dev/inspire_left`.
 The two-argument form assumes CH340 adapters (`1a86:7523`). For other adapters,
 append the USB IDs in this order: right `idVendor`, right `idProduct`,
 left `idVendor`, left `idProduct`.
 
-```shell
-ros2 launch g1_bringup g1_bringup.launch.py network_interface:=eth0 hand_type:=inspire_dfq
-```
+#### Execution
 
-By default, the driver communicates directly with the hands over USB serial. Run the command on the computer connected to the hand adapters. If the [DDS bridge](#dds-bridge) is running, stop it first to release the ports.
+By default, the driver communicates directly with the hands over USB serial. On the computer connected to the hand adapters, stop any running [DDS bridge](#dds-bridge) to release the ports, then run the G1 launch command from above with `hand_type:=inspire_dfq`:
+
+```shell
+ros2 launch g1_bringup g1_bringup.launch.py network_interface:=<network interface name> hand_type:=inspire_dfq
+```
 
 For a hand with custom serial settings, add e.g. `inspire_right_baudrate:=57600 inspire_right_hand_id:=2` (use `inspire_left_baudrate` and `inspire_left_hand_id` for the left hand).
 
@@ -65,10 +68,12 @@ In another terminal, run the hand motion demo:
 ros2 run g1_bringup inspire_dfx_hand_open_close_demo --ros-args -p hand:=both
 ```
 
+To change the closing force thresholds or view fingertip force estimates during direct serial control, see [fingertip forces](inspire_hand_ros2/README.md#fingertip-forces). Use `/right_hand` or `/left_hand` for the hand you want to control or monitor.
+
 If a hand joint stops responding to motion commands during direct serial control, follow the [hand maintenance procedure](inspire_hand_ros2/README.md#hand-maintenance). Use `/right_hand` or `/left_hand` for the affected hand.
 
 When the hand hardware is deactivated (for example, by stopping `g1_bringup.launch.py`
-with Ctrl-C), the driver opens the hands first to help prevent the fingers from colliding as they close. It waits 0.8 s before sending the close command.
+with Ctrl-C), the driver first sends an open command to help prevent the fingers from colliding as they close. It then waits 0.8 s and sends the closing pose.
 Add `close_hand_on_deactivate:=false` to skip both movements.
 
 #### DDS bridge
