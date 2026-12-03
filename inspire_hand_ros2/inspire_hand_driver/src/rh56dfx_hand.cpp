@@ -37,6 +37,12 @@ bool device_missing(int error)
   return error == ENOENT || error == ENODEV || error == ENXIO || error == EIO;
 }
 
+bool serial_transport_failure(int error)
+{
+  return device_missing(error) || error == ETIMEDOUT || error == ESHUTDOWN ||
+         error == EPROTO || error == EILSEQ || error == EPIPE || error == EREMOTEIO;
+}
+
 bool hung_up(int fd)
 {
   pollfd event{fd, 0, 0};
@@ -104,6 +110,10 @@ RH56DFXHand::RH56DFXHand(const std::string& device, int baudrate, int hand_id,
     offline_reason_ = device + ": " + reason;
     positions_.fill(1.0);
   };
+  auto close_port = [&] {
+    close(fd_);
+    fd_ = -1;
+  };
   auto handle_error = [&](int error) {
     if (error == ENOENT || error == ENOTDIR)
       offline("device path not found");
@@ -113,6 +123,13 @@ RH56DFXHand::RH56DFXHand(const std::string& device, int baudrate, int hand_id,
       offline("device unavailable");
     else
       throw std::system_error(error, std::generic_category(), device);
+  };
+  auto handle_termios_error = [&](int error, const char* operation) {
+    if (exit_on_disconnect_ || !serial_transport_failure(error) || hung_up(fd_))
+      throw std::system_error(error, std::generic_category(), device + ": " + operation);
+    offline("initial serial setup failed at " + std::string(operation) + ": " +
+            std::generic_category().message(error));
+    close_port();
   };
 
   struct stat status
@@ -138,25 +155,39 @@ RH56DFXHand::RH56DFXHand(const std::string& device, int baudrate, int hand_id,
     if (fstat(fd_, &status) < 0)
       throw std::system_error(errno, std::generic_category(), device);
     if (!S_ISCHR(status.st_mode)) {
-      close(fd_);
-      fd_ = -1;
+      close_port();
       offline("not a character device");
       return;
     }
     termios settings{};
-    if (flock(fd_, LOCK_EX | LOCK_NB) || tcgetattr(fd_, &settings))
+    if (flock(fd_, LOCK_EX | LOCK_NB))
       throw std::system_error(errno, std::generic_category(), device);
+    if (tcgetattr(fd_, &settings)) {
+      handle_termios_error(errno, "tcgetattr");
+      return;
+    }
     cfmakeraw(&settings);
     settings.c_cflag &= ~(CSTOPB | CRTSCTS);
     settings.c_cflag |= CLOCAL | CREAD;
-    if (cfsetspeed(&settings, speed) || tcsetattr(fd_, TCSANOW, &settings))
+    if (cfsetspeed(&settings, speed))
       throw std::system_error(errno, std::generic_category(), device);
-    maintenance(Operation::ClearError);
-    positions_ = read_positions();
+    if (tcsetattr(fd_, TCSANOW, &settings)) {
+      handle_termios_error(errno, "tcsetattr");
+      return;
+    }
+    try {
+      maintenance(Operation::ClearError);
+      positions_ = read_positions();
+    } catch (const std::runtime_error& e) {
+      if (exit_on_disconnect_ || hung_up(fd_))
+        throw;
+      offline("initial serial communication failed (baudrate " + std::to_string(baudrate) +
+              ", hand ID " + std::to_string(hand_id) + "): " + e.what());
+      close_port();
+    }
   } catch (const std::exception&) {
     const bool unplugged = hung_up(fd_);
-    close(fd_);
-    fd_ = -1;
+    close_port();
     if (unplugged) {
       offline("device disconnected during initialization");
       return;
