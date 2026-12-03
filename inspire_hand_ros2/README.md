@@ -85,7 +85,9 @@ ros2 action send_goal "$hand/set_force" inspire_hand_interfaces/action/SetForce 
 ros2 topic echo "$hand/index/wrench" --qos-reliability best_effort
 ```
 
-**Closing force thresholds.** Use the `set_force` action to change the thresholds.
+**Closing force thresholds.** A closing force threshold is the amount of force
+at which a finger stops closing when it grips an object. Use the `set_force`
+action to change the thresholds.
 The six values are in newtons (0 to 9.80665 N), in order: pinky, ring, middle,
 index, thumb bend, thumb rotation. A successful
 result means the hand acknowledged the write, not that it reached the specified
@@ -100,9 +102,8 @@ Each finger has a fixed pad frame on the contact side of its distal mesh
 (for example, `L_index_pad` or `R_index_pad`). Positive bending force is represented along the
 outward pad normal (+Z), including thumb bending on `thumb/wrench`. The separate
 `thumb_rotation/wrench` uses the transverse tangent (+X) of the same thumb pad
-by convention; it is not a measured direction
-or torque. All other components are zero, not independently measured. No stale
-wrenches are published while disconnected or waiting for calibration.
+by convention; it is not a measured direction or torque. All other components
+are set to zero because they are not measured.
 
 The [RH56 manual](https://en.inspire-robots.com/wp-content/uploads/2026/09/INSPIRE-ROBOTS-THE-DEXTEROUS-HAND-RH56-SERIES-USER-MANUAL.pdf)
 suggests that both the force thresholds and the published force estimates are
