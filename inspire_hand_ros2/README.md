@@ -94,16 +94,18 @@ result means the hand acknowledged the write, not that it reached the specified
 force. To restore the default thresholds, use
 `thresholds: [4.903, 4.903, 4.903, 4.903, 4.903, 2.540]`.
 
-**Fingertip force estimates.** These estimates are based on readings from the
-hand's actuator-side force sensors, not direct measurements at the fingertips.
+**Fingertip force estimates.** Estimates of the forces acting on the fingers
+are based on readings from the hand's actuator-side force sensors, not direct
+measurements at the fingertips.
 Each successful serial sampling cycle publishes six `geometry_msgs/msg/WrenchStamped`
 samples with the same timestamp on `$hand/{pinky,ring,middle,index,thumb,thumb_rotation}/wrench`.
 Each finger has a fixed pad frame on the contact side of its distal mesh
-(for example, `L_index_pad` or `R_index_pad`). Positive bending force is represented along the
-outward pad normal (+Z), including thumb bending on `thumb/wrench`. The separate
-`thumb_rotation/wrench` uses the transverse tangent (+X) of the same thumb pad
-by convention; it is not a measured direction or torque. All other components
-are set to zero because they are not measured.
+(for example, `L_index_pad` or `R_index_pad`). Positive sensor readings are
+published along the inward pad normal (-Z), except on `thumb_rotation/wrench`,
+where they are published along the thumb pad's negative tangent (-X),
+corresponding to a load toward decreasing thumb yaw. These axes are conventions,
+not measured force directions.
+All other force and torque components are set to zero because they are not measured.
 
 The [RH56 manual](https://en.inspire-robots.com/wp-content/uploads/2026/09/INSPIRE-ROBOTS-THE-DEXTEROUS-HAND-RH56-SERIES-USER-MANUAL.pdf)
 suggests that both the force thresholds and the published force estimates are

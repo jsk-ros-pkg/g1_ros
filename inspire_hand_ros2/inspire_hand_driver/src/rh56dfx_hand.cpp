@@ -297,9 +297,9 @@ void RH56DFXHand::publish_forces()
   msg.header.stamp = ros_clock_->now();
   for (size_t i = 0; i < wrench_pubs_.size(); ++i) {
     msg.header.frame_id = wrench_frames_[i];
-    const double force = newtons(i);
-    msg.wrench.force.z = i == kThumbRotation ? 0.0 : force;
-    msg.wrench.force.x = i == kThumbRotation ? force : 0.0;
+    const double force_on_finger = -newtons(i);
+    msg.wrench.force.z = i == kThumbRotation ? 0.0 : force_on_finger;
+    msg.wrench.force.x = i == kThumbRotation ? force_on_finger : 0.0;
     wrench_pubs_[i]->publish(msg);
   }
 }
