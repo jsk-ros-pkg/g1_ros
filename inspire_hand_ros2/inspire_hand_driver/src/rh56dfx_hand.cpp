@@ -392,7 +392,7 @@ void RH56DFXHand::report_disconnect(const std::string& reason)
     // which must be joinable from on_deactivate().
     std::raise(SIGTERM);
   } else {
-    RCLCPP_WARN(logger_, "%s; hand commands are disabled until reactivation.", reason.c_str());
+    RCLCPP_ERROR(logger_, "%s; hand commands are disabled until reactivation.", reason.c_str());
   }
 }
 
