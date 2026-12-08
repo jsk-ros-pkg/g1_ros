@@ -61,12 +61,10 @@ Replace `/inspire_hand` with your hand's namespace if you changed it. In rqt, se
 `position_joint_trajectory_controller`, then enable the sliders.
 
 The driver clears errors once on activation and starts from measured joint positions.
-When you stop `rh56dfx.launch.py` with Ctrl-C, the driver first commands all six axes
-open to help prevent the fingers from colliding as they close. After the hand
-acknowledges the open command, the driver waits 0.8 s and sends the closing pose.
-It does not wait for the closing motion to finish. SIGKILL and power loss cannot
-run this sequence. To skip both movements, launch with
-`close_hand_on_deactivate:=false`.
+When you stop `rh56dfx.launch.py` with Ctrl-C, the driver sends the closing pose
+once and waits for the hand to acknowledge the command, not for the motion to
+finish. SIGKILL and power loss cannot run this sequence. To skip the closing
+command, launch with `close_hand_on_deactivate:=false`.
 
 If the USB hand is missing or unplugged, the standalone launch restarts the
 controller manager after 3 s and loads fresh controllers. Previous trajectories

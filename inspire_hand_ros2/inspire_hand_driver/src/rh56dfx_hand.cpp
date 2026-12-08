@@ -1,5 +1,4 @@
 #include "rh56dfx_hand.hpp"
-#include "inspire_hand_driver/deactivation.hpp"
 
 #include <fcntl.h>
 #include <poll.h>
@@ -411,10 +410,6 @@ void RH56DFXHand::stop(const Positions* final_target)
       return;
     }
     try {
-      Positions open;
-      open.fill(1.0);
-      send_positions(open);
-      std::this_thread::sleep_for(deactivation::open_dwell);
       send_positions(*final_target);
     } catch (const std::exception& e) {
       RCLCPP_WARN(logger_, "Stopping shutdown motion: %s", e.what());

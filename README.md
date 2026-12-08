@@ -73,8 +73,8 @@ To change the closing force thresholds or view fingertip force estimates during 
 If a hand joint stops responding to motion commands during direct serial control, follow the [hand maintenance procedure](inspire_hand_ros2/README.md#hand-maintenance). Use `/right_hand` or `/left_hand` for the affected hand.
 
 When the hand hardware is deactivated (for example, by stopping `g1_bringup.launch.py`
-with Ctrl-C), the driver first sends an open command to help prevent the fingers from colliding as they close. It then waits 0.8 s and sends the closing pose.
-Add `close_hand_on_deactivate:=false` to skip both movements.
+with Ctrl-C), the driver commands the hands to close.
+Add `close_hand_on_deactivate:=false` to skip the closing command.
 
 #### DDS bridge
 

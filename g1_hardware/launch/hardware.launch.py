@@ -227,7 +227,7 @@ def _launch_setup(context, *args, **kwargs):
         Node(
             package="controller_manager",
             executable="ros2_control_node",
-            # Allow for the G1 weight ramp (~5 s), two 800 ms dwells and serial I/O.
+            # Allow for the G1 weight ramp (~5 s) and hand shutdown I/O.
             sigterm_timeout=LaunchConfiguration(
                 "sigterm_timeout",
                 default=(

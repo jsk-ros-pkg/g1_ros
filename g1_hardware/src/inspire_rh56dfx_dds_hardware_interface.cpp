@@ -26,7 +26,6 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
 
-#include "inspire_hand_driver/deactivation.hpp"
 #include "inspire_hand_driver/rh56dfx_hardware.hpp"
 
 #include <chrono>
@@ -116,30 +115,23 @@ private:
     state = state_->positions;
   }
 
-  bool PublishTarget(const Positions& target)
+  void command(const Positions& target) override
   {
     for (size_t i = 0; i < target.size(); ++i) {
       message_.cmds()[i].q(static_cast<float>(target[i]));
     }
-    return publisher_->Write(message_);
+    publisher_->Write(message_);
   }
-
-  void command(const Positions& target) override { PublishTarget(target); }
 
   void disconnect(const Positions* final_target) override
   {
     if (publisher_ && final_target) {
-      if (PublishTarget(Positions(final_target->size(), 1.0))) {
-        std::this_thread::sleep_for(inspire_hand_driver::deactivation::open_dwell);
-        // Give the bridge time to receive the final command.
-        for (int i = 0; i < 5; ++i) {
-          command(*final_target);
-          if (i < 4) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
-          }
+      // Give the bridge time to receive the final command.
+      for (int i = 0; i < 5; ++i) {
+        command(*final_target);
+        if (i < 4) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
-      } else {
-        RCLCPP_WARN(get_logger(), "Failed to publish opening command; skipping shutdown close.");
       }
     }
     subscriber_.reset();
