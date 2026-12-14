@@ -6,6 +6,7 @@
   <maintainer email="mqcmd196@hotmail.co.jp">Yoshiki Obinata</maintainer>
   <license>BSD-3-Clause</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <build_depend>python3</build_depend>
   <export>
     <build_type>ament_cmake</build_type>
   </export>

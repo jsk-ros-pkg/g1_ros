@@ -8,7 +8,14 @@ endif()
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON) # For clang-tidy
 
 find_package(ament_cmake_auto REQUIRED)
-ament_auto_find_build_dependencies(REQUIRED audio_common_msgs sound_play_msgs)
+ament_auto_find_build_dependencies(REQUIRED
+  audio_common_msgs sound_play_msgs g1_description inspire_hand_description
+)
+
+inspire_dfq_urdf(
+  "${g1_description_DIR}/../g1_29dof_rev_1_0_with_inspire_hand_DFQ.urdf"
+  config/g1_29dof_rev_1_0_with_inspire_dfq.urdf LR
+)
 
 # unitree_sdk2 uses a namespaced target, not auto-detectable via ament_auto
 find_package(unitree_sdk2 REQUIRED)
@@ -104,6 +111,9 @@ install(
 )
 
 if(BUILD_TESTING)
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(dfq_hand_mass test/test_dfq_hand_mass.py)
+
   find_package(ament_lint_auto REQUIRED)
   set(ament_cmake_cppcheck_FOUND TRUE)
   set(ament_cmake_cpplint_FOUND TRUE)

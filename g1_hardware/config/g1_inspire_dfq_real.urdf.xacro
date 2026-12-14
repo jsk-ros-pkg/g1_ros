@@ -22,7 +22,7 @@
   <xacro:arg name="inspire_left_device" default="/dev/inspire_left"/>
   <xacro:arg name="close_hand_on_deactivate" default="true"/>
   <xacro:arg name="use_pelvis_lift" default="false"/>
-  <xacro:include filename="$(find g1_description)/g1_29dof_rev_1_0_with_inspire_hand_DFQ.urdf"/>
+  <xacro:include filename="$(find g1_hardware)/config/g1_29dof_rev_1_0_with_inspire_dfq.urdf"/>
   <xacro:include filename="g1_no_hand_real.ros2_control.xacro"/>
   <xacro:include filename="livox_frames.xacro"/>
   <xacro:include filename="inspire_rh56dfx_real.ros2_control.xacro"/>
