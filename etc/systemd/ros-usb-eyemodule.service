@@ -1,0 +1,37 @@
+[Unit]
+# Control the left and right USB Eye Modules on the Unitree G1.
+# Run the eye_display ROS 2 nodes in a separate container with direct
+# access to both USB serial devices (/dev/right_eye and /dev/left_eye).
+# The device paths are expected to be provided by udev rules.
+Description=Unitree G1 ROS 2 USB Eye Module (dual eye display)
+Requires=docker.service
+After=docker.service
+# Stop together with the bringup that pulls this unit in via Wants=.
+PartOf=ros2-g1-gear-sonic-bringup.service
+
+[Service]
+Type=simple
+User=unitree
+WorkingDirectory=/home/unitree
+
+Environment="HOME=/home/unitree"
+Environment="PATH=/home/unitree/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+ExecStartPre=-/usr/bin/docker rm -f g1-usb-eyemodule
+
+# If either USB Eye Module is not present, fail and retry.
+# Check that both devices are present before starting the container
+# so that systemd retries until both Eye Modules are connected.
+ExecStartPre=/usr/bin/test -c /dev/right_eye
+ExecStartPre=/usr/bin/test -c /dev/left_eye
+
+ExecStart=/home/unitree/.local/bin/rocker --mode non-interactive --name g1-usb-eyemodule --devices /dev/right_eye /dev/left_eye --env ROS_DOMAIN_ID=164 --env FASTDDS_BUILTIN_TRANSPORTS=LARGE_DATA --network host --ipc host ghcr.io/jsk-ros-pkg/g1_ros:latest "bash -lc 'source /root/target_ws/install/setup.bash && exec ros2 launch eye_display demo_dual.launch.py port_right:=/dev/right_eye port_left:=/dev/left_eye'"
+
+ExecStop=-/usr/bin/docker stop -s SIGINT --time 10 g1-usb-eyemodule
+
+Restart=always
+RestartSec=10
+TimeoutStopSec=20
+
+StandardOutput=journal
+StandardError=journal

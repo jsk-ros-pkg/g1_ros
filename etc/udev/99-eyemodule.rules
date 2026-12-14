@@ -1,0 +1,2 @@
+SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", ATTRS{serial}=="10:51:DB:55:9C:58", SYMLINK+="left_eye", GROUP="dialout"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", ATTRS{serial}=="10:51:DB:55:9C:4C", SYMLINK+="right_eye", GROUP="dialout"
