@@ -98,6 +98,7 @@ install(
   PROGRAMS
     scripts/play_audio.py
     scripts/example_sonic_pose.py
+    scripts/sonic_joint_gains.py
     scripts/replay_smpl_motion.py
     scripts/example_smpl_jump
   DESTINATION lib/${PROJECT_NAME}
@@ -105,6 +106,9 @@ install(
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(sonic_joint_gains test/test_sonic_joint_gains.py
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/scripts)
   set(ament_cmake_cppcheck_FOUND TRUE)
   set(ament_cmake_cpplint_FOUND TRUE)
   set(ament_cmake_uncrustify_FOUND TRUE)
@@ -115,5 +119,5 @@ if(BUILD_TESTING)
 endif()
 
 ament_auto_package(
-  INSTALL_TO_SHARE config data launch
+  INSTALL_TO_SHARE config data launch patches
 )

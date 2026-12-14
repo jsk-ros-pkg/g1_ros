@@ -1,0 +1,429 @@
+diff --git a/gear_sonic_deploy/deploy.sh b/gear_sonic_deploy/deploy.sh
+index 6bcc617..2e55fe1 100755
+--- a/gear_sonic_deploy/deploy.sh
++++ b/gear_sonic_deploy/deploy.sh
+@@ -211,4 +211,5 @@ show_usage() {
+     echo "  --input-type TYPE       Set the input type (default: zmq_manager)"
+     echo "  --output-type TYPE      Set the output type (default: ros2)"
++    echo "  --gain-endpoint ADDR    Enable local live gains on tcp://127.0.0.1:5561"
+     echo "  --zmq-host HOST         Set the ZMQ host (default: localhost)"
+     echo ""
+@@ -252,4 +253,5 @@ INPUT_TYPE="$INPUT_TYPE_DEFAULT"
+ OUTPUT_TYPE="$OUTPUT_TYPE_DEFAULT"
+ ZMQ_HOST="$ZMQ_HOST_DEFAULT"
++GAIN_ARGS=()
+
+ # Parse arguments
+@@ -308,4 +310,12 @@ while [[ $# -gt 0 ]]; do
+             shift 2
+             ;;
++        --gain-endpoint)
++            if [[ "${2:-}" != tcp://127.0.0.1:5561 ]]; then
++                echo "--gain-endpoint requires tcp://127.0.0.1:5561" >&2
++                exit 1
++            fi
++            GAIN_ARGS=("$1" "$2")
++            shift 2
++            ;;
+         --zmq-host)
+             if [[ -z "$2" ]]; then
+@@ -561,5 +571,5 @@ if [[ "$confirm" =~ ^[Yy]$ ]] || [[ -z "$confirm" ]]; then
+             --output-type "$OUTPUT_TYPE" \
+             --zmq-host "$ZMQ_HOST" \
+-            $EXTRA_ARGS
++            $EXTRA_ARGS "${GAIN_ARGS[@]}"
+     else
+         just run g1_deploy_onnx_ref "$TARGET" "$CHECKPOINT_DECODER" "$MOTION_DATA" \
+@@ -569,5 +579,5 @@ if [[ "$confirm" =~ ^[Yy]$ ]] || [[ -z "$confirm" ]]; then
+             --input-type "$INPUT_TYPE" \
+             --output-type "$OUTPUT_TYPE" \
+-            --zmq-host "$ZMQ_HOST"
++            --zmq-host "$ZMQ_HOST" "${GAIN_ARGS[@]}"
+     fi
+ else
+diff --git a/gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/include/joint_gain_server.hpp b/gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/include/joint_gain_server.hpp
+new file mode 100644
+index 0000000..3fd915d
+--- /dev/null
++++ b/gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/include/joint_gain_server.hpp
+@@ -0,0 +1,39 @@
++// SPDX-License-Identifier: Apache-2.0
++
++#pragma once
++
++#include <chrono>
++#include <cstdint>
++#include <memory>
++#include <mutex>
++#include <thread>
++
++#include <zmq.hpp>
++
++#include "robot_parameters.hpp"
++
++// The socket thread owns the protocol. Neither motor thread waits for it.
++class JointGainServer {
++ public:
++  explicit JointGainServer(const std::string& endpoint);
++  void apply(MotorCommand& command, float dt);
++  void published(const std::shared_ptr<const MotorCommand>& command,
++                 std::chrono::steady_clock::time_point produced);
++
++ private:
++  struct Gains {
++    std::array<float, G1_NUM_MOTOR> kp, kd;
++  };
++  std::string reply(const zmq::message_t& message);
++  void serve(std::stop_token stop);
++
++  Gains startup_, target_, current_;
++  std::mutex mutex_;
++  std::shared_ptr<const MotorCommand> sent_;
++  std::chrono::steady_clock::time_point produced_;
++  int64_t stamp_ns_ = 0;
++  uint64_t revision_;
++  zmq::context_t context_{1};
++  zmq::socket_t socket_{context_, zmq::socket_type::rep};
++  std::jthread worker_;  // Joined before the socket or state is destroyed.
++};
+diff --git a/gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/include/robot_parameters.hpp b/gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/include/robot_parameters.hpp
+index 4d6a6f4..4a08e5d 100644
+--- a/gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/include/robot_parameters.hpp
++++ b/gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/include/robot_parameters.hpp
+@@ -44,4 +44,5 @@ struct MotorCommand {
+     std::array<float, G1_NUM_MOTOR> kd = {};          ///< Velocity gain (Nm·s/rad).
+     std::array<float, G1_NUM_MOTOR> tau_ff = {};      ///< Feed-forward torque (Nm).
++    bool policy_gains = false;                       ///< Only policy commands accept live edits.
+ };
+
+diff --git a/gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/src/g1_deploy_onnx_ref.cpp b/gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/src/g1_deploy_onnx_ref.cpp
+index 4dc9f4f..3f54157 100644
+--- a/gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/src/g1_deploy_onnx_ref.cpp
++++ b/gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/src/g1_deploy_onnx_ref.cpp
+@@ -102,4 +102,5 @@
+ #include "../include/robot_parameters.hpp"
+ #include "../include/policy_parameters.hpp"
++#include "../include/joint_gain_server.hpp"
+
+ // Input interface and input handlers
+@@ -296,4 +297,5 @@ class G1Deploy {
+     static constexpr std::chrono::milliseconds LOW_STATE_ABSENT_THRESHOLD{500};
+     ProgramState program_state_;
++    std::unique_ptr<JointGainServer> joint_gains_;
+     std::array<double, G1_NUM_MOTOR> last_action;
+     std::array<double, 7> last_left_hand_action;
+@@ -2157,5 +2159,6 @@ class G1Deploy {
+       bool enable_motion_recording = false,
+       std::array<double, 3> initial_compliance = {0.05, 0.05, 0.0},
+-      double initial_max_close_ratio = 1.0)
++      double initial_max_close_ratio = 1.0,
++      const std::string& gain_endpoint = {})
+       : time_(0.0),
+         publish_dt_(0.002),
+@@ -2181,2 +2184,7 @@ class G1Deploy {
++      if (!gain_endpoint.empty()) {
++        joint_gains_ = std::make_unique<JointGainServer>(gain_endpoint);
++        std::cout << "[INFO] Joint gain server listening on " << gain_endpoint << std::endl;
++      }
++
+       // Initialize ChannelFactory
+       ChannelFactory::Instance()->Init(0, networkInterface);
+@@ -2661,5 +2669,6 @@ class G1Deploy {
+       dds_low_command.mode_machine() = mode_machine_;
+
+-      const std::shared_ptr<const MotorCommand> mc = motor_command_buffer_.GetDataWithTime().data;
++      const auto sample = motor_command_buffer_.GetDataWithTime();
++      const auto& mc = sample.data;
+       if (mc) {
+         for (size_t i = 0; i < G1_NUM_MOTOR; i++) {
+@@ -2673,5 +2682,7 @@ class G1Deploy {
+
+         dds_low_command.crc() = Crc32Core((uint32_t*)&dds_low_command, (sizeof(dds_low_command) >> 2) - 1);
+-        lowcmd_publisher_->Write(dds_low_command);
++        if (lowcmd_publisher_->Write(dds_low_command) && joint_gains_) {
++          joint_gains_->published(mc, sample.timestamp);
++        }
+       }
+
+@@ -3126,4 +3137,5 @@ class G1Deploy {
+         motor_command_tmp.dq_target.at(i) = 0.0;
+       }
++      if (joint_gains_) joint_gains_->apply(motor_command_tmp, control_dt_);
+       motor_command_buffer_.SetData(motor_command_tmp);
+       return true;
+@@ -4119,4 +4131,5 @@ int main(int argc, char const* argv[]) {
+     std::cout << "  --planner-precision <16|32>: specify precision to run the planner model at (default: 16)" << std::endl;
+     std::cout << "  --policy-precision <16|32>: specify precision to run the policy model at (default: 32)" << std::endl;
++    std::cout << "  --gain-endpoint tcp://127.0.0.1:5561: enable local live gain tuning" << std::endl;
+     std::cout << "  --zmq-host <host>: ZMQ server host (default: localhost)" << std::endl;
+     std::cout << "  --zmq-port <port>: ZMQ server port (default: 5556)" << std::endl;
+@@ -4168,4 +4181,5 @@ int main(int argc, char const* argv[]) {
+   std::string logsDir = "";
+   bool enableCsvLogs = false;
++  std::string gain_endpoint;
+   std::string zmq_host = "localhost";
+   int zmq_port = 5556;
+@@ -4342,4 +4356,10 @@ int main(int argc, char const* argv[]) {
+         exit(1);
+       }
++    } else if (std::string(argv[i]) == "--gain-endpoint") {
++      if (i + 1 >= argc || std::string(argv[i + 1]) != "tcp://127.0.0.1:5561") {
++        std::cerr << "--gain-endpoint requires tcp://127.0.0.1:5561" << std::endl;
++        return 1;
++      }
++      gain_endpoint = argv[++i];
+     } else if (std::string(argv[i]) == "--zmq-host") {
+       if (i + 1 < argc) { zmq_host = argv[i + 1]; i++; }
+@@ -4439,5 +4459,6 @@ int main(int argc, char const* argv[]) {
+     enableMotionRecording,
+     initial_compliance,
+-    initial_max_close_ratio
++    initial_max_close_ratio,
++    gain_endpoint
+   );
+   std::cout << "[DEBUG] G1Deploy object created successfully!" << std::endl;
+diff --git a/gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/src/joint_gain_server.cpp b/gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/src/joint_gain_server.cpp
+new file mode 100644
+index 0000000..1a7208c
+--- /dev/null
++++ b/gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/src/joint_gain_server.cpp
+@@ -0,0 +1,153 @@
++// SPDX-License-Identifier: Apache-2.0
++
++#include "joint_gain_server.hpp"
++
++#include <algorithm>
++#include <cmath>
++#include <iostream>
++#include <random>
++#include <string_view>
++
++#include <nlohmann/json.hpp>
++
++#include "policy_parameters.hpp"
++
++namespace {
++using json = nlohmann::json;
++constexpr float kMaxMotorGainScale = 4.0F;
++using namespace std::chrono_literals;
++constexpr std::array<std::string_view, G1_NUM_MOTOR> names = {
++    "left_hip_pitch_joint", "left_hip_roll_joint", "left_hip_yaw_joint", "left_knee_joint",
++    "left_ankle_pitch_joint", "left_ankle_roll_joint",
++    "right_hip_pitch_joint", "right_hip_roll_joint", "right_hip_yaw_joint", "right_knee_joint",
++    "right_ankle_pitch_joint", "right_ankle_roll_joint",
++    "waist_yaw_joint", "waist_roll_joint", "waist_pitch_joint",
++    "left_shoulder_pitch_joint", "left_shoulder_roll_joint", "left_shoulder_yaw_joint",
++    "left_elbow_joint", "left_wrist_roll_joint", "left_wrist_pitch_joint", "left_wrist_yaw_joint",
++    "right_shoulder_pitch_joint", "right_shoulder_roll_joint", "right_shoulder_yaw_joint",
++    "right_elbow_joint", "right_wrist_roll_joint", "right_wrist_pitch_joint", "right_wrist_yaw_joint"};
++
++float ramp(float current, float target, float nominal, float dt) {
++  const float step = nominal * dt / 0.5F;
++  return current + std::clamp(target - current, -step, step);
++}
++}  // namespace
++
++JointGainServer::JointGainServer(const std::string& endpoint) {
++  target_ = current_ = startup_ = {kps, kds};
++  // A cached edit from an earlier deploy process must fail its revision check.
++  std::random_device random;
++  revision_ = (uint64_t{random()} << 32) | random();
++  socket_.set(zmq::sockopt::maxmsgsize, int64_t{8192});
++  socket_.set(zmq::sockopt::linger, 0);
++  socket_.set(zmq::sockopt::rcvtimeo, 100);
++  socket_.set(zmq::sockopt::sndtimeo, 100);
++  socket_.bind(endpoint);
++  worker_ = std::jthread([this](std::stop_token stop) { serve(stop); });
++}
++
++void JointGainServer::apply(MotorCommand& cmd, float dt) {
++  std::unique_lock lock(mutex_, std::try_to_lock);
++  if (lock) {
++    for (size_t i = 0; i < names.size(); ++i) {
++      current_.kp[i] = ramp(current_.kp[i], target_.kp[i], kps[i], dt);
++      current_.kd[i] = ramp(current_.kd[i], target_.kd[i], kds[i], dt);
++    }
++  }
++  cmd.kp = current_.kp;
++  cmd.kd = current_.kd;
++  cmd.policy_gains = true;
++}
++
++void JointGainServer::published(const std::shared_ptr<const MotorCommand>& cmd,
++                                std::chrono::steady_clock::time_point produced) {
++  std::unique_lock lock(mutex_, std::try_to_lock);
++  if (lock) {
++    sent_ = cmd;
++    produced_ = produced;
++    stamp_ns_ = std::chrono::duration_cast<std::chrono::nanoseconds>(
++        std::chrono::system_clock::now().time_since_epoch()).count();
++  }
++}
++
++std::string JointGainServer::reply(const zmq::message_t& message) {
++  const auto request = json::parse(message.to_string());
++  if (request.at("v") != 1) throw std::invalid_argument("unsupported gain protocol version");
++  const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
++      std::chrono::steady_clock::now().time_since_epoch()).count();
++  const bool editing = request.contains("set");
++  // Only this socket thread changes the target. Publish a validated batch in one assignment.
++  auto next = target_;
++  if (editing) {
++    if (!request.at("revision").is_number_unsigned() || request.at("revision") != revision_)
++      throw std::invalid_argument("gains changed; refresh");
++    const auto& seen = request.at("sample_ms");
++    if (!seen.is_number_unsigned() || seen > now_ms || seen < now_ms - 1000)
++      throw std::invalid_argument("gain snapshot expired; refresh");
++    const auto& edits = request.at("set");
++    if (!edits.is_object() || edits.empty()) throw std::invalid_argument("expected gain edits");
++    for (const auto& [key, value] : edits.items()) {
++      const auto joint = key.substr(0, key.rfind('.'));
++      const auto field = key.substr(joint.size());
++      const bool is_kp = field == ".kp";
++      const auto it = std::find(names.begin(), names.end(), joint);
++      if (it == names.end() || (!is_kp && field != ".kd") || !value.is_number())
++        throw std::invalid_argument("invalid joint gain: " + key);
++      const auto index = it - names.begin();
++      const double gain = value.get<double>();
++      const double max = kMaxMotorGainScale * (is_kp ? kps[index] : kds[index]);
++      if (!std::isfinite(gain) || gain < 0 || gain > max) throw std::invalid_argument("gain outside range: " + key);
++      (is_kp ? next.kp : next.kd)[index] = static_cast<float>(gain);
++    }
++  }
++
++  std::shared_ptr<const MotorCommand> sent;
++  int64_t stamp;
++  bool active;
++  {
++    std::lock_guard lock(mutex_);
++    sent = sent_;
++    stamp = stamp_ns_;
++    active = sent && sent->policy_gains && std::chrono::steady_clock::now() - produced_ < 250ms;
++    if (editing) {
++      if (!active) throw std::invalid_argument("policy control is inactive");
++      target_ = next;
++      ++revision_;
++    }
++  }
++  json result = {{"v", 1}, {"revision", revision_}, {"sample_ms", now_ms},
++                 {"names", names}, {"active", active},
++                 {"startup", {{"kp", startup_.kp}, {"kd", startup_.kd}}},
++                 {"target", {{"kp", next.kp}, {"kd", next.kd}}},
++                 {"nominal", {{"kp", kps}, {"kd", kds}}}, {"max_scale", kMaxMotorGainScale},
++                 {"sent", nullptr}};
++  if (sent) result["sent"] = {{"stamp_ns", stamp}, {"kp", sent->kp}, {"kd", sent->kd},
++                              {"q", sent->q_target}};
++  return result.dump();
++}
++
++void JointGainServer::serve(std::stop_token stop) {
++  while (!stop.stop_requested()) {
++    try {
++      zmq::message_t message;
++      if (!socket_.recv(message)) continue;
++      std::string result;
++      try {
++        if (message.more()) {
++          while (message.more()) {
++            if (!socket_.recv(message)) throw std::runtime_error("incomplete gain request");
++          }
++          throw std::invalid_argument("expected a single gain request frame");
++        }
++        result = reply(message);
++      } catch (const std::exception& e) {
++        result = json{{"error", e.what()}}.dump();
++      }
++      socket_.send(zmq::buffer(result));
++    } catch (const zmq::error_t& e) {
++      if (e.num() == EINTR) continue;
++      std::cerr << "Joint gain server: " << e.what() << '\n';
++      return;
++    }
++  }
++}
+diff --git a/gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/unit_tests/test_joint_gain_server.cpp b/gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/unit_tests/test_joint_gain_server.cpp
+new file mode 100644
+index 0000000..b38a369
+--- /dev/null
++++ b/gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/unit_tests/test_joint_gain_server.cpp
+@@ -0,0 +1,80 @@
++// SPDX-License-Identifier: Apache-2.0
++
++#include <gtest/gtest.h>
++#include <nlohmann/json.hpp>
++#include <unistd.h>
++
++#include "joint_gain_server.hpp"
++#include "policy_parameters.hpp"
++
++TEST(JointGainServer, ValidatesAtomicEditsAndReportsOnlyPublishedCommands) {
++  using json = nlohmann::json;
++  const std::string endpoint = "ipc://@sonic-gains-" + std::to_string(getpid());
++  JointGainServer server(endpoint);
++  zmq::context_t context;
++  zmq::socket_t client(context, zmq::socket_type::req);
++  client.set(zmq::sockopt::rcvtimeo, 1000);
++  client.connect(endpoint);
++  auto call = [&](json request) {
++    request["v"] = 1;
++    client.send(zmq::buffer(request.dump()));
++    zmq::message_t reply;
++    if (!client.recv(reply)) throw std::runtime_error("no gain reply");
++    return json::parse(reply.to_string_view());
++  };
++  client.send(zmq::str_buffer("unexpected frame"), zmq::send_flags::sndmore);
++  EXPECT_TRUE(call(json::object()).contains("error"));
++  const auto state = call(json::object());
++  EXPECT_TRUE(state["sent"].is_null());
++  EXPECT_EQ(state["names"][RightElbow], "right_elbow_joint");
++  const float startup = kds[RightElbow];
++  EXPECT_EQ(state["startup"]["kd"][RightElbow], startup);
++  json edit = {{"revision", state["revision"]}, {"sample_ms", state["sample_ms"]},
++               {"set", {{"right_elbow_joint.kd", 0.0}}}};
++  EXPECT_TRUE(call(edit).contains("error"));
++
++  auto command = std::make_shared<MotorCommand>();
++  command->q_target[RightElbow] = 0.4F;
++  command->tau_ff[RightElbow] = 0.1F;
++  server.apply(*command, 0.02F);
++  EXPECT_EQ(command->kp, kps);
++  EXPECT_EQ(command->kd, kds);
++  EXPECT_FLOAT_EQ(command->q_target[RightElbow], 0.4F);
++  EXPECT_FLOAT_EQ(command->tau_ff[RightElbow], 0.1F);
++  server.published(command, std::chrono::steady_clock::now());
++  auto invalid = edit;
++  invalid["sample_ms"] = 0;
++  EXPECT_TRUE(call(invalid).contains("error"));
++  invalid = edit;
++  invalid["set"]["right_wrist_yaw_joint.kp"] = -1;
++  EXPECT_TRUE(call(invalid).contains("error"));
++  invalid["set"]["right_wrist_yaw_joint.kp"] = kps[RightWristYaw] * 5;
++  EXPECT_TRUE(call(invalid).contains("error"));
++  EXPECT_EQ(call(json::object())["revision"], state["revision"]);
++  const auto accepted = call(edit);
++  EXPECT_TRUE(accepted["active"]);
++  EXPECT_EQ(accepted["sent"]["kd"][RightElbow], startup);
++  EXPECT_TRUE(call(edit).contains("error"));
++
++  MotorCommand next;
++  server.apply(next, 0.02F);
++  EXPECT_LT(next.kd[RightElbow], startup);
++  EXPECT_GT(next.kd[RightElbow], 0);
++  for (int i = 0; i < 25; ++i) server.apply(next, 0.02F);
++  EXPECT_EQ(next.kd[RightElbow], 0);
++  EXPECT_EQ(next.kp, kps);
++  EXPECT_EQ(next.kd[LeftElbow], kds[LeftElbow]);
++  server.published(std::make_shared<MotorCommand>(next), std::chrono::steady_clock::now());
++  EXPECT_EQ(call(json::object())["sent"]["kd"][RightElbow], 0);
++  edit["revision"] = accepted["revision"];
++  edit["set"]["right_elbow_joint.kd"] = startup;
++  EXPECT_FALSE(call(edit).contains("error"));
++  for (int i = 0; i < 25; ++i) server.apply(next, 0.02F);
++  EXPECT_FLOAT_EQ(next.kd[RightElbow], startup);
++  auto damping = std::make_shared<MotorCommand>();
++  damping->kd.fill(8);
++  server.published(damping, std::chrono::steady_clock::now());
++  const auto stopped = call(json::object());
++  EXPECT_FALSE(stopped["active"]);
++  EXPECT_EQ(stopped["sent"]["kd"][RightElbow], 8);
++}
