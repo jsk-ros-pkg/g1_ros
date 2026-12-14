@@ -1,0 +1,5 @@
+# Empty selects every joint. Both gains return to this deploy session's startup values.
+string joint_name
+---
+bool successful
+string reason

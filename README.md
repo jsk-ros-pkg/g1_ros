@@ -175,6 +175,46 @@ ros2 topic pub /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.5}}" -r 10
 
 Locomotion modes (`~/mode/*` services), VR 3-point upper-body targets, base height (`~/target_height`) and full-body SMPL streaming are also available. See the header comment of `g1_hardware/include/g1_hardware/gear_sonic_interface.hpp` for the full interface. Pose targets are interpreted as URDF link poses (the `vr_3point_body_offset` keypoint offset is applied internally) and are tracked stiffly by default (`left_wrist_compliance` / `right_wrist_compliance` / `head_compliance` launch arguments, 0.0-1.0 each, 0.0 = exact tracking); targets are released when their topic stops for `pose_timeout` (0.5 s).
 
+### Live joint gains
+
+The optional `/gear_sonic_interface/gains` node exposes absolute Kp and Kd for the 29 body joints. It reads the running policy's targets on connection and uses that process's startup gains for resets. Opening rqt or reconnecting sends no edits.
+
+The bundled patch targets [GR00T-WholeBodyControl 4f5e118](https://github.com/NVlabs/GR00T-WholeBodyControl/tree/4f5e118). Apply it once in a separate checkout of this revision, then rebuild. For a standalone `gear_sonic_deploy` checkout, add `-p2` to both `git apply` commands. Leave out `--gain-endpoint` to keep the tuning server disabled.
+
+```shell
+patch="$(ros2 pkg prefix --share g1_hardware)/patches/sonic_joint_gains.patch"
+git apply --check "$patch" && git apply "$patch"
+cd gear_sonic_deploy
+./deploy.sh --input-type zmq_manager --gain-endpoint tcp://127.0.0.1:5561 sim
+```
+
+Start MuJoCo and the motion bridge as above. For a real G1, add the same `--gain-endpoint` argument to the usual real-robot deploy command. When ROS runs on another computer, forward the loopback endpoint with `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:5561:127.0.0.1:5561 user@g1-host`. Limit discovery for the gain bridge and GUI to localhost in a separate ROS domain. Any local client with access to either interface can request changes. Test in simulation before hardware. Use a support rig and keep an operator at the physical emergency stop.
+
+```shell
+# Run the exports in both sourced terminals, then run one command per terminal.
+unset ROS_STATIC_PEERS ROS_LOCALHOST_ONLY ROS_DISCOVERY_SERVER
+export ROS_DOMAIN_ID=91 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+ros2 run g1_hardware sonic_joint_gains.py
+ros2 run rqt_reconfigure rqt_reconfigure /gear_sonic_interface/gains
+```
+
+Filter by a URDF joint name. Release a slider or enter a number and press Enter to change the target. Edits require active policy control and ramp at up to twice the nominal gain per second. The software accepts zero to four times the nominal gain. This range does not establish safe hardware limits. INIT and stop retain their own commands.
+
+Closing the GUI or SSH tunnel leaves the current targets in effect. Reset while the policy is active and confirm the applied gains match the startup values before disconnecting.
+
+```shell
+node=/gear_sonic_interface/gains
+ros2 param get "$node" right_elbow_joint.kd
+ros2 param set "$node" right_elbow_joint.kd 0.9  # simulation example
+ros2 service call "$node/reset" gear_sonic_interfaces/srv/ResetJointGains "{joint_name: right_elbow_joint}"
+ros2 service call "$node/reset" gear_sonic_interfaces/srv/ResetJointGains "{}"  # all joints
+ros2 run rqt_plot rqt_plot "$node/state/target_kd[25]" "$node/state/applied_kd[25]"
+```
+
+The 20 Hz state topic includes startup values, targets, the Kp/Kd and position in the last successfully published LowCmd, and its timestamp on the deploy host. Index 25 is the right elbow. For tracking, plot `commanded_position[25]` alongside the same joint's `/joint_states/position`, using its index in `/joint_states/name`.
+
+Use `ros2 param dump "$node" > gains.yaml` to save targets. Keep the desired `*_joint` entries under `ros__parameters`, then run `ros2 param load "$node" gains.yaml` to apply them explicitly. Jazzy's CLI loads parameters individually. Use the standard `$node/set_parameters_atomically` service to submit a Kp/Kd pair or several joints in one update.
+
 ### MoveIt
 
 With `use_gear_sonic:=true`, `g1_bringup.launch.py` routes MoveIt trajectory execution to `gear_sonic_controller` instead of the ros2_control `upper_body_controller`. Plan & Execute in RViz works as usual; only the wrist / torso poses are reproduced — the RL policy chooses its own whole-body joint angles.
