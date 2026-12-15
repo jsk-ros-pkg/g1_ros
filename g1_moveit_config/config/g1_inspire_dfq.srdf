@@ -94,8 +94,10 @@
         <joint name="left_wrist_yaw_joint" value="0"/>
     </group_state>
 
-    <end_effector name="right_hand_end_effector" parent_link="right_wrist_yaw_link" group="right_hand" parent_group="right_arm"/>
-    <end_effector name="left_hand_end_effector" parent_link="left_wrist_yaw_link" group="left_hand" parent_group="left_arm"/>
+    <!-- Omit parent_group so RViz can offer both wrist markers for bimanual IK.
+         MoveIt still selects right_arm and left_arm as the smallest groups containing their respective wrists. -->
+    <end_effector name="right_hand_end_effector" parent_link="right_wrist_yaw_link" group="right_hand"/>
+    <end_effector name="left_hand_end_effector" parent_link="left_wrist_yaw_link" group="left_hand"/>
 
     <xacro:if value="$(arg use_pelvis_lift)">
         <virtual_joint name="virtual_joint" type="fixed" parent_frame="world" child_link="pelvis_lift_base"/>
