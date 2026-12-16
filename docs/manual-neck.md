@@ -4,6 +4,12 @@ The G1/EDU head can be tilted by hand. Set the model to the observed angle again
 
 ## Try the fake robot
 
+These RViz views use the Inspire DFQ demo with `torso_link` fixed. The axes at the pivot, D435 and Mid-360 rotate together while the collar stays on the torso.
+
+| Looking up (−0.60 rad) | Stock pose (0.00 rad) | Looking down (+0.10 rad) |
+| --- | --- | --- |
+| [![Head tilted up in RViz](images/neck-up.png)](images/neck-up.png) | [![Stock head pose in RViz](images/neck-zero.png)](images/neck-zero.png) | [![Head tilted down in RViz](images/neck-down.png)](images/neck-down.png) |
+
 After [building the workspace](../README.md#setup), source `install/setup.bash` and use the same isolated ROS domain in both shells. Pick an unused domain.
 
 ```bash
