@@ -7,6 +7,8 @@
   <maintainer email="mqcmd196@hotmail.co.jp">Yoshiki Obinata</maintainer>
   <license>BSD-3-Clause</license>
   <buildtool_depend>ament_cmake_auto</buildtool_depend>
+  <buildtool_depend>ament_cmake_python</buildtool_depend>
+  <build_depend>g1_description</build_depend>
   <build_depend>pkg-config</build_depend>
   <depend>ament_index_cpp</depend>
   <depend>libgstreamer1.0-dev</depend>
@@ -38,6 +40,10 @@
   <exec_depend>audio_capture</exec_depend>
   <exec_depend>sound_play</exec_depend>
   <exec_depend>rclpy</exec_depend>
+  <exec_depend>rcl_interfaces</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
   <exec_depend>g1_description</exec_depend>
   <exec_depend>controller_manager</exec_depend>
   <exec_depend>joint_state_broadcaster</exec_depend>

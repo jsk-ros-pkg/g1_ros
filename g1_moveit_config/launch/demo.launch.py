@@ -29,6 +29,7 @@
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
+from g1_neck_launch import neck_arguments, neck_publisher
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
@@ -76,7 +77,12 @@ def _launch_setup(context, *args, **kwargs):
 
     moveit_config = (
         MoveItConfigsBuilder("g1_29dof", package_name="g1_moveit_config")
-        .robot_description(file_path=f"config/{cfg['urdf_xacro']}")
+        .robot_description(
+            file_path=f"config/{cfg['urdf_xacro']}",
+            mappings={
+                "neck_config": LaunchConfiguration("neck_config").perform(context)
+            },
+        )
         .robot_description_semantic(file_path=f"config/{cfg['srdf']}")
         .planning_pipelines(pipelines=["ompl"], default_planning_pipeline="ompl")
         .to_moveit_configs()
@@ -85,7 +91,7 @@ def _launch_setup(context, *args, **kwargs):
     g1_hw_share = Path(get_package_share_directory("g1_hardware"))
     ros2_controllers_yaml = str(g1_hw_share / f"config/{cfg['ros2_controllers']}")
 
-    actions = []
+    actions = [neck_publisher()]
 
     # Static TF for virtual joints
     actions.extend(generate_static_virtual_joint_tfs_launch(moveit_config).entities)
@@ -133,6 +139,7 @@ def _launch_setup(context, *args, **kwargs):
 def generate_launch_description():
     return LaunchDescription(
         [
+            *neck_arguments(),
             DeclareLaunchArgument(
                 "hand_type",
                 default_value="no_hand",

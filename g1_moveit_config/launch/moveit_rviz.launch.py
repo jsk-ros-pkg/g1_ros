@@ -26,6 +26,9 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
+from g1_neck_launch import neck_arguments
+from launch import LaunchDescription
+from launch.substitutions import LaunchConfiguration
 from moveit_configs_utils import MoveItConfigsBuilder
 from moveit_configs_utils.launches import generate_moveit_rviz_launch
 
@@ -33,10 +36,13 @@ from moveit_configs_utils.launches import generate_moveit_rviz_launch
 def generate_launch_description():
     moveit_config = (
         MoveItConfigsBuilder("g1_29dof_with_hand", package_name="g1_moveit_config")
+        .robot_description(mappings={"neck_config": LaunchConfiguration("neck_config")})
         .planning_pipelines(
             pipelines=["ompl"],
             default_planning_pipeline="ompl",
         )
         .to_moveit_configs()
     )
-    return generate_moveit_rviz_launch(moveit_config)
+    return LaunchDescription(
+        [*neck_arguments(), *generate_moveit_rviz_launch(moveit_config).entities]
+    )

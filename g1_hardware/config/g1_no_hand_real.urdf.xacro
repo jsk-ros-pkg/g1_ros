@@ -10,9 +10,8 @@
   <xacro:arg name="waist_kp" default="200.0"/>
   <xacro:arg name="waist_kd" default="2.0"/>
   <xacro:arg name="use_pelvis_lift" default="false"/>
-  <xacro:include filename="$(find g1_description)/g1_29dof.urdf"/>
+  <xacro:include filename="$(find g1_hardware)/models/g1_29dof.urdf.xacro"/>
   <xacro:include filename="g1_no_hand_real.ros2_control.xacro"/>
-  <xacro:include filename="livox_frames.xacro"/>
   <xacro:include filename="pelvis_lift.xacro"/>
   <xacro:if value="$(arg use_pelvis_lift)">
     <xacro:pelvis_lift/>

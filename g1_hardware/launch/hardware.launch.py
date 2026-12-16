@@ -52,6 +52,7 @@ Usage:
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
+from g1_neck_launch import neck_arguments, neck_publisher
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
@@ -121,6 +122,7 @@ def _launch_setup(context, *args, **kwargs):
     robot_description = xacro.process_file(
         str(urdf_path),
         mappings={
+            "neck_config": LaunchConfiguration("neck_config").perform(context),
             "network_interface": network_interface,
             "kp": kp,
             "kd": kd,
@@ -223,6 +225,7 @@ def _launch_setup(context, *args, **kwargs):
         )
 
     return [
+        neck_publisher(),
         *audio_nodes,
         Node(
             package="controller_manager",
@@ -260,6 +263,7 @@ def _launch_setup(context, *args, **kwargs):
 def generate_launch_description():
     return LaunchDescription(
         [
+            *neck_arguments(),
             DeclareLaunchArgument(
                 "hand_type",
                 default_value="no_hand",

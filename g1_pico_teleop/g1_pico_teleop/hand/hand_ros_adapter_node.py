@@ -165,7 +165,7 @@ class PicoHandAdapter(Node):
         self._last_device_timestamp_ns = -1
         self._last_source_timestamp_ns = -1
         self._joint_positions: dict[str, float] = {}
-        self._joint_state_received_at = 0.0
+        self._joint_state_received_at: dict[str, float] = {}
         self._previous_hand_q: dict[str, np.ndarray | None] = {
             "left": None,
             "right": None,
@@ -198,10 +198,12 @@ class PicoHandAdapter(Node):
         getattr(self.get_logger(), level)(message)
 
     def _on_joint_state(self, message: JointState) -> None:
+        # Partial joint states (e.g. the neck) must not refresh stale hand data.
+        received_at = time.monotonic()
         for name, position in zip(message.name, message.position):
             if math.isfinite(position):
                 self._joint_positions[name] = float(position)
-        self._joint_state_received_at = time.monotonic()
+                self._joint_state_received_at[name] = received_at
 
     def _on_enable(self, request: SetBool.Request, response: SetBool.Response):
         if request.data:
@@ -269,10 +271,12 @@ class PicoHandAdapter(Node):
             self._latest_received_at = time.monotonic()
 
     def _measured_native6(self, side: str, now: float) -> np.ndarray | None:
-        if now - self._joint_state_received_at > self._joint_state_timeout:
-            return None
         names = joint_names(side)
-        if any(name not in self._joint_positions for name in names):
+        if any(
+            name not in self._joint_positions
+            or now - self._joint_state_received_at[name] > self._joint_state_timeout
+            for name in names
+        ):
             return None
         jtc_positions = np.asarray(
             [self._joint_positions[name] for name in names], dtype=np.float32
