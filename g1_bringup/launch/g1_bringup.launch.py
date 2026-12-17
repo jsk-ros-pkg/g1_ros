@@ -48,6 +48,7 @@ Usage:
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
+from g1_neck_launch import neck_arguments
 from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
@@ -135,10 +136,8 @@ def _launch_setup(context, *args, **kwargs):
     g1_hw_share = Path(get_package_share_directory("g1_hardware"))
     g1_moveit_share = Path(get_package_share_directory("g1_moveit_config"))
 
-    # With gear_sonic, MoveIt plans with the virtual pelvis_height_joint so that
-    # low targets are reachable by squatting (gear_sonic_controller maps the
-    # joint to the SONIC base-height command). The hardware-side URDF (RSP,
-    # ros2_control) stays lift-free — only MoveIt's model differs.
+    # Keep the virtual lift and neck calibration identical in MoveIt and RSP.
+    neck_config = LaunchConfiguration("neck_config").perform(context)
     use_pelvis_lift = "true" if use_gear_sonic.lower() == "true" else "false"
 
     # Build moveit_config for MoveIt nodes (RSP is handled by hardware launch)
@@ -147,6 +146,7 @@ def _launch_setup(context, *args, **kwargs):
         .robot_description(
             file_path=str(g1_hw_share / f"config/{cfg['urdf_xacro']}"),
             mappings={
+                "neck_config": neck_config,
                 "network_interface": network_interface,
                 "kp": kp,
                 "kd": kd,
@@ -186,6 +186,8 @@ def _launch_setup(context, *args, **kwargs):
     hw_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(str(g1_hw_share / "launch/hardware.launch.py")),
         launch_arguments={
+            "neck_config": neck_config,
+            "use_sim_time": LaunchConfiguration("use_sim_time"),
             "use_audio": LaunchConfiguration("use_audio").perform(context),
             "hand_type": hand_type,
             "network_interface": network_interface,
@@ -301,6 +303,7 @@ def _launch_setup(context, *args, **kwargs):
 def generate_launch_description():
     return LaunchDescription(
         [
+            *neck_arguments(),
             DeclareLaunchArgument(
                 "hand_type",
                 default_value="no_hand",

@@ -1,0 +1,51 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="livox_frames.xacro"/>
+  <xacro:arg name="neck_config" default="$(find g1_hardware)/config/neck.yaml"/>
+
+  <xacro:macro name="manual_neck" params="zero profile">
+    <xacro:property name="cfg" value="${xacro.load_yaml(xacro.arg('neck_config'))['/**'].ros__parameters}"/>
+    <xacro:property name="pivot" value="${cfg.neck_pivot_xyz[profile]}"/>
+    <xacro:property name="axis" value="${cfg.neck_axis}"/>
+    <xacro:property name="offset" value="${cfg.head_offset_xyz}"/>
+    <xacro:property name="valid" value="${lambda v: python.isinstance(v, list) and len(v) == 3 and python.all(python.type(x) == float and math.isfinite(x) for x in v)}"/>
+    <xacro:unless value="${valid(pivot) and valid(axis) and valid(offset) and math.isclose(math.hypot(*axis), 1.0, abs_tol=1e-6)}">
+      ${xacro.fatal('Expected three finite doubles per vector and a unit neck_axis')}
+    </xacro:unless>
+    <xacro:unless value="${python.type(cfg.neck_pitch) == float and -pi/4 &lt;= cfg.neck_pitch &lt;= pi/4}">
+      ${xacro.fatal('neck_pitch must be a double within +/- pi/4 rad')}
+    </xacro:unless>
+
+    <!-- Both mesh files retain the original head_link vertex coordinates. -->
+    <xacro:property name="mount" value="${[h - p for h, p in python.zip(zero, pivot)]}"/>
+    <joint name="neck_base_joint" type="fixed">
+      <parent link="torso_link"/>
+      <child link="neck_base_link"/>
+      <origin xyz="${' '.join(map(str, pivot))}"/>
+    </joint>
+    <link name="neck_base_link">
+      <visual>
+        <origin xyz="${' '.join(map(str, mount))}"/>
+        <geometry><mesh filename="package://g1_hardware/meshes/neck_base.stl"/></geometry>
+        <material name="dark"/>
+      </visual>
+      <collision>
+        <origin xyz="${' '.join(map(str, mount))}"/>
+        <geometry><mesh filename="package://g1_hardware/meshes/neck_base.stl"/></geometry>
+      </collision>
+    </link>
+    <joint name="neck_pitch_joint" type="revolute">
+      <parent link="neck_base_link"/>
+      <child link="neck_moving_link"/>
+      <axis xyz="${' '.join(map(str, axis))}"/>
+      <!-- Model bounds only. No motor or speed rating. -->
+      <limit lower="${-pi/4}" upper="${pi/4}" effort="0" velocity="0"/>
+    </joint>
+    <link name="neck_moving_link"/>
+    <joint name="head_joint" type="fixed">
+      <parent link="neck_moving_link"/>
+      <child link="head_link"/>
+      <origin xyz="${' '.join(str(x + dx) for x, dx in python.zip(mount, offset))}"/>
+    </joint>
+  </xacro:macro>
+</robot>

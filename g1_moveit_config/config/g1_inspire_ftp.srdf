@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <robot name="g1_29dof_rev_1_0_with_inspire_hand_FTP">
+    <passive_joint name="neck_pitch_joint"/>
+    <disable_collisions link1="torso_link" link2="neck_base_link" reason="Adjacent"/>
+    <disable_collisions link1="neck_base_link" link2="head_link" reason="Adjacent"/>
 
     <group name="right_arm">
         <joint name="right_shoulder_pitch_joint"/>

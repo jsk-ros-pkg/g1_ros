@@ -1,0 +1,11 @@
+# Manual setting relative to the stock URDF, in radians. Positive looks down.
+/**:
+  ros__parameters:
+    neck_pitch: 0.0
+    # Restart with this file to recalibrate geometry. Estimates, in torso_link (m).
+    neck_pivot_xyz:
+      rev_1_0: [0.0, 0.0, 0.31]
+      original: [0.0, 0.0, 0.30]
+    neck_axis: [0.0, 1.0, 0.0]
+    # Translation correction of the head mount in the moving frame (m).
+    head_offset_xyz: [0.0, 0.0, 0.0]

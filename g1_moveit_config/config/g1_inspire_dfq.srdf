@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <robot name="g1_29dof_rev_1_0_with_inspire_hand_DFQ" xmlns:xacro="http://www.ros.org/wiki/xacro">
+    <passive_joint name="neck_pitch_joint"/>
+    <disable_collisions link1="torso_link" link2="neck_base_link" reason="Adjacent"/>
+    <disable_collisions link1="neck_base_link" link2="head_link" reason="Adjacent"/>
+
     <!-- use_pelvis_lift: include the virtual pelvis_height_joint (gear_sonic squat
          planning). The URDF must be generated with the same arg. -->
     <xacro:arg name="use_pelvis_lift" default="false"/>
@@ -130,7 +134,6 @@
     <disable_collisions link1="waist_roll_link" link2="torso_link" reason="Adjacent"/>
 
     <!-- Torso and attached links -->
-    <disable_collisions link1="torso_link" link2="head_link" reason="Adjacent"/>
     <disable_collisions link1="torso_link" link2="logo_link" reason="Adjacent"/>
     <disable_collisions link1="torso_link" link2="imu_in_torso" reason="Adjacent"/>
     <disable_collisions link1="torso_link" link2="d435_link" reason="Adjacent"/>

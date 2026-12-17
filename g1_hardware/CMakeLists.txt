@@ -8,7 +8,26 @@ endif()
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON) # For clang-tidy
 
 find_package(ament_cmake_auto REQUIRED)
-ament_auto_find_build_dependencies(REQUIRED audio_common_msgs sound_play_msgs)
+ament_auto_find_build_dependencies(REQUIRED
+  ament_cmake_python audio_common_msgs g1_description sound_play_msgs)
+
+# Plain upstream URDFs cannot override fixed joints through xacro arguments.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+ament_python_install_module(g1_neck_launch.py)
+foreach(model IN ITEMS
+    g1_29dof g1_29dof_with_hand g1_29dof_with_hand_rev_1_0
+    g1_29dof_lock_waist_with_hand_rev_1_0
+    g1_29dof_rev_1_0_with_inspire_hand_DFQ g1_29dof_rev_1_0_with_inspire_hand_FTP)
+  set(source "${g1_description_DIR}/../${model}.urdf")
+  set(output "${CMAKE_CURRENT_BINARY_DIR}/${model}.urdf.xacro")
+  add_custom_command(OUTPUT "${output}"
+    COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/scripts/prepare_neck.py"
+            "${source}" "${output}"
+    DEPENDS scripts/prepare_neck.py "${source}" VERBATIM)
+  list(APPEND neck_models "${output}")
+endforeach()
+add_custom_target(neck_models ALL DEPENDS ${neck_models})
+install(FILES ${neck_models} DESTINATION share/${PROJECT_NAME}/models)
 
 # unitree_sdk2 uses a namespaced target, not auto-detectable via ament_auto
 find_package(unitree_sdk2 REQUIRED)
@@ -96,6 +115,7 @@ install(FILES g1_hardware_plugin.xml
 
 install(
   PROGRAMS
+    scripts/g1_neck_model.py
     scripts/play_audio.py
     scripts/example_sonic_pose.py
     scripts/replay_smpl_motion.py
@@ -115,5 +135,5 @@ if(BUILD_TESTING)
 endif()
 
 ament_auto_package(
-  INSTALL_TO_SHARE config data launch
+  INSTALL_TO_SHARE config data launch meshes
 )
