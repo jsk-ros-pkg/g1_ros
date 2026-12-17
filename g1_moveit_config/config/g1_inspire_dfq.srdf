@@ -136,8 +136,8 @@
     <!-- Torso and attached links -->
     <disable_collisions link1="torso_link" link2="logo_link" reason="Adjacent"/>
     <disable_collisions link1="torso_link" link2="imu_in_torso" reason="Adjacent"/>
-    <disable_collisions link1="head_link" link2="d435_link" reason="Adjacent"/>
-    <disable_collisions link1="head_link" link2="mid360_link" reason="Adjacent"/>
+    <disable_collisions link1="torso_link" link2="d435_link" reason="Adjacent"/>
+    <disable_collisions link1="torso_link" link2="mid360_link" reason="Adjacent"/>
 
     <!-- Left arm (torso_link -> shoulder -> ... -> wrist) -->
     <disable_collisions link1="torso_link" link2="left_shoulder_pitch_link" reason="Adjacent"/>

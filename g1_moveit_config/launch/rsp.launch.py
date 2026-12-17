@@ -46,7 +46,7 @@ def generate_launch_description():
     return LaunchDescription(
         [
             *neck_arguments(),
-            neck_publisher(),
+            neck_publisher(standalone=True),
             *generate_rsp_launch(moveit_config).entities,
         ]
     )

@@ -16,8 +16,6 @@ cd ..
 colcon build --symlink-install --packages-up-to g1_bringup
 ```
 
-For a G1 with a manually adjustable head, see [Manual head pitch](docs/manual-neck.md) to set the modeled angle and calibrate the head and sensor poses in the fake demo or bringup.
-
 ## Execute
 
 Please connect your computer to the robot following [official instruction](https://support.unitree.com/home/en/G1_developer/quick_development#heading-7). Please check the network interface name.

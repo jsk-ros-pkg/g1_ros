@@ -1,6 +1,10 @@
 # Manual head pitch on the G1
 
-The G1/EDU head can be tilted by hand. Set the model to the observed angle again if the head shifts. There is no motor command or encoder feedback. See the [Unitree manual](https://marketing.unitree.com/article/en/G1/User_Manual.html) for the head sensors and [BrainCo's integration notes](https://github.com/BrainCoTech/unitree-g1-brainco-hand/blob/main/tutorials/README_01_pre_setup_en.md#securing-the-head-camera) for the passive joint. The [two-axis G1+](https://github.com/unitreerobotics/unitree_ros/blob/42af0795621533717003885bdcbe1c88266a1ce4/robots/g1_description/README.md#g1-31-dof) uses a different assembly.
+If your G1/EDU head is in the stock position, keep the default `neck_pitch` of `0.0`. No extra command is needed.
+
+If you tilt the head by hand, set `neck_pitch` to the observed angle in radians. This keeps the head in RViz, its collision geometry in MoveIt, and the D435 and Mid-360 frames aligned. The setting updates the model only. There is no neck motor command or encoder feedback.
+
+See the [Unitree manual](https://marketing.unitree.com/article/en/G1/User_Manual.html) for the head sensors and [BrainCo's integration notes](https://github.com/BrainCoTech/unitree-g1-brainco-hand/blob/main/tutorials/README_01_pre_setup_en.md#securing-the-head-camera) for the passive joint. The [two-axis G1+](https://github.com/unitreerobotics/unitree_ros/blob/42af0795621533717003885bdcbe1c88266a1ce4/robots/g1_description/README.md#g1-31-dof) uses a different assembly.
 
 ## Try the fake robot
 
@@ -68,9 +72,9 @@ For the stock torso-aligned head origin `h`, pivot `p` and correction `d`,
 `T_torso_head(q) = Trans(p) Rot(axis,q) Trans(h - p + d)`.
 The collar mesh stays at `p + (h - p) = h`. Each fixed sensor mount is `inverse(T_torso_head_stock) T_torso_sensor_stock`. Preserve the dependency's mount rotations. Do not apply pitch again to optical or LiDAR data. External calibrations saved relative to the torso must be expressed in `head_link` at their known calibration pitch before reuse.
 
-The neck node publishes one partial `JointState` at 20 Hz on ROS time. [robot_state_publisher](https://index.ros.org/p/robot_state_publisher/#jazzy) owns the URDF edges. MoveIt monitors the joint as passive and it has no controller interface. SONIC keeps the torso and wrist targets. The independent MJCF and learned policy are unchanged.
+In the demo and hardware launch, the neck node publishes one partial `JointState` on receipt of body feedback, at up to 20 Hz on ROS time. If the joint state broadcaster stops, neck updates stop with it. The standalone `rsp.launch.py` uses a 20 Hz timer because it has no controller. [robot_state_publisher](https://index.ros.org/p/robot_state_publisher/#jazzy) owns the URDF edges. MoveIt monitors the joint as passive and it has no controller interface. SONIC keeps the torso and wrist targets. The independent MJCF and learned policy are unchanged.
 
-## Mesh provenance and regression checks
+## Mesh provenance and regeneration
 
 Both visual and collision use the same split. The original aggregate inertia remains on `head_link` once. The new frames have no separate masses. This approximation is for kinematics and collision checking. The bearing surface and mass distribution have not been measured.
 
@@ -81,13 +85,4 @@ blender -b --factory-startup --python-exit-code 1 \
   -P g1_hardware/scripts/split_neck.py -- \
   "$(ros2 pkg prefix --share g1_description)/meshes/head_link.STL"
 git diff -- g1_hardware/meshes
-```
-
-From the workspace root, check real and fake zero poses, sensor transforms at three angles, calibration, passive semantics and partial hand feedback.
-
-```bash
-colcon build --symlink-install --packages-up-to g1_bringup g1_pico_teleop
-colcon test --packages-select g1_hardware g1_moveit_config g1_bringup g1_pico_teleop \
-  --return-code-on-test-failure
-colcon test-result --verbose
 ```

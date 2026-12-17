@@ -29,10 +29,10 @@ def neck_arguments():
     ]
 
 
-def neck_publisher():
+def neck_publisher(*, standalone=False):
     """Start once alongside robot_state_publisher."""
     return Node(
         package="g1_hardware",
         executable="g1_neck_model.py",
-        parameters=[LaunchConfiguration("neck_config")],
+        parameters=[LaunchConfiguration("neck_config"), {"standalone": standalone}],
     )

@@ -52,12 +52,28 @@ def main():
     publisher = node.create_publisher(JointState, "joint_states", 1)
     state = JointState(name=["neck_pitch_joint"])
 
-    def publish():
-        state.header.stamp = node.get_clock().now().to_msg()
+    def publish(stamp):
+        state.header.stamp = stamp.to_msg()
         state.position = [node.get_parameter("neck_pitch").value]
         publisher.publish(state)
 
-    node.create_timer(0.05, publish)
+    clock = node.get_clock()
+    if node.declare_parameter("standalone", True).value:
+        node.create_timer(0.05, lambda: publish(clock.now()))
+    else:
+        # Never keep /joint_states alive after the robot broadcaster stops.
+        last = None
+
+        def on_state(msg):
+            nonlocal last
+            if "waist_yaw_joint" not in msg.name:
+                return
+            now = clock.now()
+            if last is None or now < last or (now - last).nanoseconds >= 50_000_000:
+                last = now
+                publish(now)
+
+        node.create_subscription(JointState, "joint_states", on_state, 1)
     try:
         rclpy.spin(node)
     except (KeyboardInterrupt, ExternalShutdownException):
