@@ -68,6 +68,10 @@ GearSonicInterface::GearSonicInterface(const rclcpp::NodeOptions& options)
 {
   const std::string zmq_host = declare_parameter("zmq_host", "0.0.0.0");
   const int zmq_port = declare_parameter("zmq_port", 5556);
+  if (declare_parameter("sonic_user_ctrl", false)) {
+    user_ctrl_endpoint_ = "ipc://@sonic-g1-user-ctrl-" + std::to_string(zmq_port);
+    command_topic_ = "user_ctrl_command";
+  }
   const double publish_rate = declare_parameter("publish_rate", 50.0);
   cmd_vel_timeout_ = declare_parameter("cmd_vel_timeout", 0.5);
   pose_timeout_ = declare_parameter("pose_timeout", 0.5);
@@ -245,12 +249,64 @@ GearSonicInterface::~GearSonicInterface()
 // Services
 // ──────────────────────────────────────────────
 
+// Use a fresh REQ socket so a timeout cannot satisfy the next service call.
+std::string GearSonicInterface::RequestUserControl(bool take)
+{
+  try {
+    zmq::socket_t request(zmq_ctx_, zmq::socket_type::req);
+    request.set(zmq::sockopt::linger, 0);
+    request.set(zmq::sockopt::immediate, 1);
+    request.set(zmq::sockopt::sndtimeo, 500);
+    request.set(zmq::sockopt::rcvtimeo, 5000);
+    request.connect(user_ctrl_endpoint_);
+    const std::string action = take ? "take" : "release";
+    zmq::message_t reply;
+    if (!request.send(zmq::buffer(action)) || !request.recv(reply)) {
+      return "Handoff unconfirmed. Check local SONIC --user-ctrl and the robot FSM.";
+    }
+    return reply.to_string();
+  } catch (const zmq::error_t& e) {
+    return e.what();
+  }
+}
+
 void GearSonicInterface::OnEnableControl(std_srvs::srv::SetBool::Request::SharedPtr req,
                                          std_srvs::srv::SetBool::Response::SharedPtr res)
 {
-  if (!zmq_sock_ && req->data) {
+  if (!zmq_sock_ && (req->data || !user_ctrl_endpoint_.empty())) {
     res->success = false;
     res->message = "ROS body control unavailable: ZMQ endpoint was already in use at startup";
+    return;
+  }
+  if (!user_ctrl_endpoint_.empty()) {
+    if (!deploy_connected_ || streaming_smpl_) {
+      res->success = false;
+      res->message = streaming_smpl_ ? "Disable SMPL streaming before handoff"
+                                     : "Local SONIC --user-ctrl is not connected";
+      return;
+    }
+    // Stop forwarding targets even if the return to WALKRUN is rejected.
+    control_active_ = false;
+    const float heading = req->data ? 0.0f : static_cast<float>(heading_rad_);
+    const auto idle =
+        BuildPlannerMessage(0, {0, 0, 0}, {std::cos(heading), std::sin(heading), 0}, -1, -1);
+    zmq_sock_->send(zmq::buffer(idle));
+    if (req->data) {
+      const auto start = BuildCommandMessage(true, false, true);
+      zmq_sock_->send(zmq::buffer(start));
+    }
+    res->message = RequestUserControl(req->data);
+    res->success = res->message == "OK";
+    if (res->success && req->data) {
+      std::lock_guard<std::mutex> lock(data_mutex_);
+      heading_rad_ = cmd_vel_x_ = cmd_vel_y_ = cmd_angular_z_ = 0.0;
+      locomotion_mode_ = kAutoMode;
+      target_height_ = -1.0;
+      any_pose_received_ = false;
+      vr_position_ = kDefaultVrPosition;
+      vr_orientation_ = kDefaultVrOrientation;
+      control_active_ = true;
+    }
     return;
   }
   if (req->data) {
@@ -393,13 +449,22 @@ void GearSonicInterface::TimerCallback()
     zmq::message_t sub_msg;
     while (zmq_sock_->recv(sub_msg, zmq::recv_flags::dontwait)) {
       if (sub_msg.size() >= 1) {
-        const bool connected = (static_cast<const uint8_t*>(sub_msg.data())[0] == 0x01);
+        const auto* data = static_cast<const char*>(sub_msg.data());
+        if (!user_ctrl_endpoint_.empty() &&
+            std::string(data + 1, sub_msg.size() - 1) != command_topic_)
+        {
+          continue;
+        }
+        const bool connected = data[0] == 0x01;
         if (connected && !deploy_connected_) {
           deploy_connected_ = true;
           RCLCPP_INFO(get_logger(), "gear_sonic ZMQ connection established. "
                                     "Call ~/enable_control true to start.");
         } else if (!connected && deploy_connected_) {
           deploy_connected_ = false;
+          if (!user_ctrl_endpoint_.empty()) {
+            control_active_ = streaming_smpl_ = false;
+          }
           RCLCPP_WARN(get_logger(), "gear_sonic ZMQ connection lost.");
         }
       }
@@ -582,14 +647,14 @@ std::vector<uint8_t> GearSonicInterface::BuildZmqHeader(const std::string& field
   return header;
 }
 
-std::vector<uint8_t> GearSonicInterface::BuildCommandMessage(bool start, bool stop, bool planner)
+std::vector<uint8_t> GearSonicInterface::BuildCommandMessage(bool start, bool stop,
+                                                             bool planner) const
 {
   const std::string fields = "[{\"name\":\"start\",\"dtype\":\"u8\",\"shape\":[1]},"
                              "{\"name\":\"stop\",\"dtype\":\"u8\",\"shape\":[1]},"
                              "{\"name\":\"planner\",\"dtype\":\"u8\",\"shape\":[1]}]";
   std::vector<uint8_t> msg;
-  const std::string topic = "command";
-  msg.insert(msg.end(), topic.begin(), topic.end());
+  msg.insert(msg.end(), command_topic_.begin(), command_topic_.end());
   const auto hdr = BuildZmqHeader(fields);
   msg.insert(msg.end(), hdr.begin(), hdr.end());
   msg.push_back(start ? 1u : 0u);
@@ -665,6 +730,11 @@ std::vector<uint8_t> GearSonicInterface::BuildPlannerMessage(
 void GearSonicInterface::OnEnableSmplStream(std_srvs::srv::SetBool::Request::SharedPtr req,
                                             std_srvs::srv::SetBool::Response::SharedPtr res)
 {
+  if (!user_ctrl_endpoint_.empty() && !control_active_) {
+    res->success = false;
+    res->message = "Enable SONIC control before switching SMPL streaming";
+    return;
+  }
   // Disabling SMPL also sends planner commands, so reject both requests.
   if (!zmq_sock_) {
     res->success = false;
