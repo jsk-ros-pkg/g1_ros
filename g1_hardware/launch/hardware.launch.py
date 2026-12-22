@@ -185,6 +185,7 @@ def _launch_setup(context, *args, **kwargs):
                 name="gear_sonic_interface",
                 parameters=[
                     {
+                        "sonic_user_ctrl": LaunchConfiguration("sonic_user_ctrl"),
                         "zmq_host": zmq_host,
                         "left_wrist_compliance": float(
                             LaunchConfiguration("left_wrist_compliance").perform(
@@ -354,6 +355,12 @@ def generate_launch_description():
                 default_value="false",
                 choices=["true", "false"],
                 description="Start the gear_sonic (SONIC) locomotion bridge",
+            ),
+            DeclareLaunchArgument(
+                "sonic_user_ctrl",
+                default_value="false",
+                choices=["true", "false"],
+                description="Hand over control to a local SONIC deploy with --user-ctrl",
             ),
             DeclareLaunchArgument(
                 "zmq_host",
