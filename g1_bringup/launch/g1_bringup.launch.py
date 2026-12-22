@@ -207,6 +207,7 @@ def _launch_setup(context, *args, **kwargs):
             # MotionPlanning display (which falls back to the
             # /robot_description topic) crashes on the unknown lift joint.
             "use_gear_sonic": use_gear_sonic,
+            "sonic_user_ctrl": LaunchConfiguration("sonic_user_ctrl"),
             "zmq_host": zmq_host,
             "left_wrist_compliance": left_wrist_compliance,
             "right_wrist_compliance": right_wrist_compliance,
@@ -400,6 +401,12 @@ def generate_launch_description():
                 default_value="false",
                 choices=["true", "false"],
                 description="Start the gear_sonic (SONIC) locomotion bridge",
+            ),
+            DeclareLaunchArgument(
+                "sonic_user_ctrl",
+                default_value="false",
+                choices=["true", "false"],
+                description="Hand over control to a local SONIC deploy with --user-ctrl",
             ),
             DeclareLaunchArgument(
                 "zmq_host",

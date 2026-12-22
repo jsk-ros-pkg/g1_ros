@@ -118,6 +118,9 @@ namespace g1_hardware
  *    "The sender has already applied offsets and root normalization").
  *
  * ── Parameters ────────────────────────────────────────────────────────────
+ *   sonic_user_ctrl (bool, default false)
+ *       In this mode enable_control also requests a verified handoff on the local deploy.
+ *       true takes control from WALKRUN and false returns to WALKRUN.
  *   zmq_port        (int,    default 5556)
  *   publish_rate    (double, default 50.0 Hz)
  *   cmd_vel_timeout (double, default 0.5 s) — cmd_vel zeroed if no message within this window
@@ -160,7 +163,8 @@ private:
 
   // ZMQ wire-format builders (replicates gear_sonic/utils/teleop/zmq/zmq_planner_sender.py)
   static std::vector<uint8_t> BuildZmqHeader(const std::string& fields_json, int version = 1);
-  static std::vector<uint8_t> BuildCommandMessage(bool start, bool stop, bool planner);
+  std::vector<uint8_t> BuildCommandMessage(bool start, bool stop, bool planner) const;
+  std::string RequestUserControl(bool take);
   // vr_position, vr_orientation and vr_compliance are optional (nullptr = field omitted).
   // This matches PLANNER_VR_3PT where they are None until VR data arrives.
   static std::vector<uint8_t>
@@ -252,6 +256,8 @@ private:
   static constexpr double kShutdownSettleTime = 1.0; // seconds
 
   bool control_active_{false};
+  std::string user_ctrl_endpoint_;
+  std::string command_topic_{"command"};
 
   // Full-body SMPL streaming state. When streaming_smpl_ is true the deploy is in
   // streamed-motion mode and the timer stops sending planner messages; pose messages are

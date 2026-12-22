@@ -164,6 +164,14 @@ ros2 launch g1_bringup g1_bringup.launch.py network_interface:=<network interfac
 ./deploy.sh --input-type zmq_manager --zmq-host <this computer's IP> real
 ```
 
+### Optional handoff from Unitree WALKRUN (experimental)
+
+Run [SONIC with user control](https://github.com/NVlabs/GR00T-WholeBodyControl/pull/306) and ROS on the same Linux host. Start SONIC with `./deploy.sh --input-type zmq_manager --user-ctrl real`. Add `sonic_user_ctrl:=true` to the ROS launch command with `use_gear_sonic:=true`.
+
+With the G1 standing still, `enable_control` below takes control from WALKRUN. Stop motion and disable SMPL streaming before calling it with `"{data: false}"` to return to WALKRUN. Check `success` both ways. Without this option, disabling keeps SONIC balancing.
+
+Use a fall arrest rig and independent emergency stop. Stopping the process during user control can leave the robot unsupported.
+
 ### Commanding the robot
 
 Once the deploy stack has connected (see the `gear_sonic_interface` log), enable control and send velocity commands:
